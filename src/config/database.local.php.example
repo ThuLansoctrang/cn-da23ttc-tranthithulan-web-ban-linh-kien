@@ -1,0 +1,8 @@
+<?php
+
+return [
+    'host' => 'sql302.ezyro.com',
+    'dbname' => 'ezyro_42942756_chuyennganh',
+    'username' => 'ezyro_42942756',
+    'password' => '',
+];

@@ -1,0 +1,207 @@
+.manager-page-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+}
+
+.manager-page-heading h1 {
+    margin: 0 0 5px;
+    color: #172033;
+    font-size: 27px;
+    font-weight: 800;
+}
+
+.manager-page-heading p {
+    margin: 0;
+    color: #64748b;
+}
+
+.manager-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.manager-stat-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 112px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 4px 16px #0f172a0b;
+}
+
+.manager-stat-icon {
+    display: grid;
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    place-items: center;
+    border-radius: 13px;
+    background: var(--manager-tint);
+    color: var(--manager-color);
+    font-size: 18px;
+}
+
+.manager-stat-value {
+    display: block;
+    color: #172033;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.manager-stat-label {
+    display: block;
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.manager-dashboard-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr);
+    gap: 18px;
+}
+
+.manager-dashboard-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 4px 16px #0f172a0b;
+}
+
+.manager-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.manager-card-heading h2 {
+    margin: 0;
+    color: #172033;
+    font-size: 15px;
+    font-weight: 750;
+}
+
+.manager-revenue-chart {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: end;
+    gap: 12px;
+    min-height: 220px;
+    padding: 16px 8px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.manager-chart-column {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 9px;
+    height: 100%;
+    text-align: center;
+}
+
+.manager-chart-track {
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    height: 180px;
+}
+
+.manager-chart-bar {
+    width: min(38px, 72%);
+    min-height: 3px;
+    border-radius: 7px 7px 2px 2px;
+    background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+}
+
+.manager-chart-month {
+    padding-bottom: 9px;
+    color: #64748b;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.manager-dashboard-card .admin-table th,
+.manager-dashboard-card .admin-table td {
+    padding-right: 10px;
+    padding-left: 10px;
+}
+
+.manager-stock-list {
+    display: grid;
+    gap: 0;
+}
+
+.manager-stock-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #edf1f6;
+}
+
+.manager-stock-item:last-child { border-bottom: 0; }
+.manager-stock-name { color: #334155; font-weight: 650; }
+.manager-stock-quantity { color: #b45309; font-weight: 800; white-space: nowrap; }
+
+.manager-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.manager-filter-bar input,
+.manager-filter-bar select {
+    min-width: 150px;
+    min-height: 40px;
+    padding: 8px 11px;
+    border: 1px solid #dbe3ef;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font: inherit;
+}
+
+.manager-filter-bar input { flex: 1 1 240px; }
+.manager-stock-table-wrap { overflow-x: auto; }
+.manager-stock-table { min-width: 680px; }
+.manager-inline-form { display: flex; align-items: center; gap: 7px; }
+.manager-inline-form input { width: 100px; min-height: 36px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 7px; }
+.manager-pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 18px; }
+.manager-pagination a { min-width: 34px; padding: 7px 10px; border: 1px solid #dbe3ee; border-radius: 7px; text-align: center; }
+.manager-pagination a.active { border-color: #2563eb; background: #2563eb; color: #fff; }
+
+@media (max-width: 1000px) {
+    .manager-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .manager-dashboard-columns { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+    .manager-page-heading { align-items: flex-start; flex-direction: column; }
+    .manager-page-heading h1 { font-size: 23px; }
+    .manager-stat-grid { gap: 10px; }
+    .manager-stat-card { min-height: 96px; padding: 13px; gap: 10px; }
+    .manager-stat-icon { width: 38px; height: 38px; flex-basis: 38px; font-size: 15px; }
+    .manager-stat-value { font-size: 18px; }
+    .manager-dashboard-card { padding: 14px; }
+    .manager-revenue-chart { gap: 5px; padding-right: 0; padding-left: 0; }
+    .manager-chart-month { font-size: 10px; }
+    .manager-filter-bar { align-items: stretch; }
+    .manager-filter-bar input,
+    .manager-filter-bar select { width: 100%; min-width: 0; }
+}

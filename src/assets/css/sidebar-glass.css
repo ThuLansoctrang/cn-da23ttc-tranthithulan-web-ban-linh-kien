@@ -1,0 +1,610 @@
+/* =====================================================
+   COMPUTER STORE - GLASSY DASHBOARD V2 SIDEBAR
+   Brand Palette: Navy (#0F1E3A / #172D50) + Blue (#2563EB / #3B82F6)
+===================================================== */
+
+:root {
+    --sb-navy-deep: #0b1730;
+    --sb-navy: #172d50;
+    --sb-blue: #2563eb;
+    --sb-blue-bright: #3b82f6;
+    --sb-sky: #60a5fa;
+    --sb-width-expanded: 260px;
+    --sb-width-collapsed: 80px;
+    --sb-gap: 14px;
+    --sb-transition: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Ambient subtle background so glassmorphism blur is crisp */
+body.admin-body.has-glass-sidebar {
+    background:
+        radial-gradient(circle at 10% 15%, rgba(37, 99, 235, 0.08), transparent 34%),
+        radial-gradient(circle at 90% 10%, rgba(59, 130, 246, 0.07), transparent 30%),
+        #f1f5fa;
+    padding-left: calc(var(--sb-width-expanded) + (var(--sb-gap) * 2));
+    min-height: 100vh;
+    transition: padding-left var(--sb-transition);
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed {
+    padding-left: calc(var(--sb-width-collapsed) + (var(--sb-gap) * 2));
+}
+
+body.admin-body.has-glass-sidebar > .admin-container,
+body.admin-body.has-glass-sidebar > main.admin-container {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 18px 28px 36px;
+}
+
+/* =====================================================
+   FLOATING GLASS SIDEBAR
+===================================================== */
+.glass-sidebar {
+    position: fixed;
+    top: var(--sb-gap);
+    left: var(--sb-gap);
+    bottom: var(--sb-gap);
+    width: var(--sb-width-expanded);
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px;
+    background: linear-gradient(165deg, rgba(15, 30, 58, 0.88) 0%, rgba(23, 45, 80, 0.82) 100%);
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    border: 1px solid rgba(147, 197, 253, 0.22);
+    box-shadow:
+        0 20px 48px rgba(15, 23, 42, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    transition: width var(--sb-transition), transform var(--sb-transition);
+    overflow: visible;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sidebar {
+    width: var(--sb-width-collapsed);
+}
+
+/* Brand Header */
+.glass-sb-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    position: relative;
+}
+
+.glass-sb-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    text-decoration: none;
+    color: #fff;
+}
+
+.glass-sb-logo-icon {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: linear-gradient(135deg, var(--sb-blue) 0%, var(--sb-blue-bright) 100%);
+    color: #fff;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.36);
+}
+
+.glass-sb-logo-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    min-width: 0;
+    transition: opacity 0.2s ease, width 0.2s ease;
+    white-space: nowrap;
+}
+
+.glass-sb-logo-title {
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #fff;
+}
+
+.glass-sb-logo-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(226, 232, 240, 0.72);
+}
+
+.glass-sb-role-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    background: rgba(59, 130, 246, 0.24);
+    border: 1px solid rgba(96, 165, 250, 0.38);
+    color: #bfdbfe;
+}
+
+.glass-sb-role-badge.is-manager {
+    background: rgba(14, 165, 233, 0.22);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #bae6fd;
+}
+
+/* Collapse Toggle Button (Desktop/Tablet) */
+.glass-sb-collapse-btn {
+    position: absolute;
+    right: -14px;
+    top: 25px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(147, 197, 253, 0.35);
+    background: #172d50;
+    color: #e2e8f0;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+    transition: background 0.18s, transform var(--sb-transition), color 0.18s;
+    z-index: 5;
+}
+
+.glass-sb-collapse-btn:hover {
+    background: var(--sb-blue);
+    color: #fff;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-collapse-btn i {
+    transform: rotate(180deg);
+}
+
+.glass-sb-collapse-btn i {
+    font-size: 11px;
+    transition: transform var(--sb-transition);
+}
+
+/* Mobile Close Button */
+.glass-sb-mobile-close {
+    display: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    place-items: center;
+    font-size: 15px;
+}
+
+/* Navigation List */
+.glass-sb-nav {
+    flex: 1;
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.glass-sb-nav::-webkit-scrollbar {
+    width: 4px;
+}
+
+.glass-sb-nav::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.3);
+    border-radius: 4px;
+}
+
+.glass-sb-section-label {
+    padding: 4px 10px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: rgba(191, 219, 254, 0.55);
+    white-space: nowrap;
+    transition: opacity 0.2s;
+}
+
+.glass-sb-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    color: rgba(226, 232, 240, 0.8);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.glass-sb-link-icon {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    font-size: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #93c5fd;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+.glass-sb-link-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 0.2s ease;
+}
+
+.glass-sb-link:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #fff;
+    transform: translateX(2px);
+}
+
+.glass-sb-link:hover .glass-sb-link-icon {
+    background: rgba(96, 165, 250, 0.2);
+    color: #fff;
+}
+
+.glass-sb-link.active {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.95) 0%, rgba(59, 130, 246, 0.92) 100%);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.glass-sb-link.active .glass-sb-link-icon {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+
+/* Sidebar Footer */
+.glass-sb-footer {
+    padding: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.glass-sb-link--danger:hover {
+    background: rgba(220, 38, 38, 0.22);
+    color: #fecaca;
+}
+
+.glass-sb-link--danger:hover .glass-sb-link-icon {
+    background: rgba(220, 38, 38, 0.3);
+    color: #fca5a5;
+}
+
+/* Collapsed State */
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-header {
+    justify-content: center;
+    padding: 18px 10px 14px;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-logo-text,
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-section-label,
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link-label {
+    opacity: 0;
+    width: 0;
+    overflow: hidden;
+    pointer-events: none;
+    display: none;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-nav,
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-footer {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link {
+    justify-content: center;
+    padding: 9px;
+    gap: 0;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link:hover {
+    transform: none;
+}
+
+/* Tooltip when collapsed */
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 14px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-6px);
+    padding: 7px 12px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.94);
+    color: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid rgba(147, 197, 253, 0.25);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 500;
+}
+
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link[data-tooltip]:hover::after,
+body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}
+
+/* =====================================================
+   CONTENT TOP HEADER BAR (RIGHT AREA)
+===================================================== */
+.glass-content-header {
+    width: 100%;
+    max-width: 1600px;
+    margin: 14px auto 0;
+    padding: 0 28px;
+}
+
+.glass-content-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 62px;
+    padding: 10px 18px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(203, 213, 225, 0.75);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
+}
+
+.glass-ch-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.glass-mobile-menu-btn {
+    display: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--sb-navy);
+    font-size: 16px;
+    cursor: pointer;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.glass-ch-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.glass-ch-page-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.glass-ch-role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    background: #dbeafe;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    flex-shrink: 0;
+}
+
+.glass-ch-role-pill.is-manager {
+    background: #e0f2fe;
+    color: #0369a1;
+    border-color: #bae6fd;
+}
+
+.glass-ch-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.glass-ch-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.glass-ch-user i {
+    color: var(--sb-blue);
+}
+
+.glass-ch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.16s, border-color 0.16s, color 0.16s;
+    white-space: nowrap;
+}
+
+.glass-ch-btn--store {
+    background: #fff;
+    color: var(--sb-navy);
+    border: 1px solid #cbd5e1;
+}
+
+.glass-ch-btn--store:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: var(--sb-blue);
+}
+
+.glass-ch-btn--logout {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+.glass-ch-btn--logout:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
+
+/* Mobile Backdrop */
+.glass-sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 290;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+}
+
+/* =====================================================
+   RESPONSIVE: TABLET (768px - 1024px) & MOBILE (<= 767px)
+===================================================== */
+@media (max-width: 1024px) {
+    .glass-content-header {
+        padding: 0 20px;
+    }
+
+    body.admin-body.has-glass-sidebar > .admin-container,
+    body.admin-body.has-glass-sidebar > main.admin-container {
+        padding: 16px 20px 30px;
+    }
+}
+
+@media (max-width: 767px) {
+    body.admin-body.has-glass-sidebar,
+    body.admin-body.has-glass-sidebar.sb-collapsed {
+        padding-left: 0;
+    }
+
+    .glass-content-header {
+        padding: 0 14px;
+        margin-top: 10px;
+    }
+
+    .glass-content-header-inner {
+        padding: 10px 12px;
+    }
+
+    body.admin-body.has-glass-sidebar > .admin-container,
+    body.admin-body.has-glass-sidebar > main.admin-container {
+        padding: 14px 14px 28px;
+    }
+
+    .glass-mobile-menu-btn {
+        display: grid;
+    }
+
+    .glass-sb-collapse-btn {
+        display: none;
+    }
+
+    .glass-sb-mobile-close {
+        display: grid;
+    }
+
+    .glass-sidebar {
+        top: 10px;
+        left: 10px;
+        bottom: 10px;
+        width: min(280px, calc(100vw - 24px)) !important;
+        transform: translateX(calc(-100% - 24px));
+    }
+
+    body.admin-body.has-glass-sidebar.sb-mobile-open .glass-sidebar {
+        transform: translateX(0);
+    }
+
+    body.admin-body.has-glass-sidebar.sb-mobile-open .glass-sidebar-backdrop {
+        display: block;
+        opacity: 1;
+    }
+
+    /* Ensure labels are always visible in mobile drawer even if desktop was collapsed */
+    body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-logo-text,
+    body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-section-label,
+    body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link-label {
+        display: flex;
+        opacity: 1;
+        width: auto;
+        pointer-events: auto;
+    }
+
+    body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-header {
+        justify-content: space-between;
+        padding: 18px 16px 14px;
+    }
+
+    body.admin-body.has-glass-sidebar.sb-collapsed .glass-sb-link {
+        justify-content: flex-start;
+        padding: 9px 12px;
+        gap: 12px;
+    }
+
+    .glass-ch-user-name,
+    .glass-ch-btn-text {
+        display: none;
+    }
+}

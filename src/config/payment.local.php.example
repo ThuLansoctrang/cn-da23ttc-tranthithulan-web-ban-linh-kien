@@ -1,0 +1,13 @@
+<?php
+
+// Sao chép file này thành config/payment.local.php và điền thông tin thật sau khi đăng ký SePay hoặc payOS.
+return [
+    'provider' => 'sepay', // 'sepay' hoặc 'payos'
+    'bank_code' => '',     // Ví dụ: 'MB', 'VCB', 'ACB', 'TCB'
+    'account_number' => '',
+    'account_name' => '',
+    'sepay_webhook_token' => '',
+    'payos_client_id' => '',
+    'payos_api_key' => '',
+    'payos_checksum_key' => '',
+];

@@ -1,0 +1,35 @@
+{
+    "backup_dir": "C:\\xampp\\htdocs\\chuyennghanh\\storage\\backups",
+    "auto_enabled": true,
+    "schedule_freq": "daily",
+    "schedule_time": "02:00",
+    "timezone": "Asia\/Ho_Chi_Minh",
+    "updated_at": null,
+    "updated_by": null,
+    "history": [
+        {
+            "id": "bk_6b181c9601736",
+            "file": "backup_20261208_220453.sql",
+            "path": "C:\\xampp\\htdocs\\chuyennghanh\\storage\\backups\\backup_20261208_220453.sql",
+            "size": 48030,
+            "status": "success",
+            "triggered_by": "manual",
+            "actor": "Nguyễn Hoài Thương",
+            "started_at": "2026-12-08 22:04:53",
+            "finished_at": "2026-12-08 22:04:54",
+            "error": null
+        },
+        {
+            "id": "bk_6b18069d7dbc6",
+            "file": "backup_20261208_203109.sql",
+            "path": "C:\\xampp\\htdocs\\chuyennghanh\\storage\\backups\\backup_20261208_203109.sql",
+            "size": 48029,
+            "status": "success",
+            "triggered_by": "auto",
+            "actor": "TaskScheduler\/Cron",
+            "started_at": "2026-12-08 20:31:09",
+            "finished_at": "2026-12-08 20:31:09",
+            "error": null
+        }
+    ]
+}

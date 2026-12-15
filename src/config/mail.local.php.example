@@ -1,0 +1,23 @@
+<?php
+
+/**
+ * Cấu hình SMTP nội bộ cho Computer Store
+ * Hướng dẫn Gmail:
+ * 1. Truy cập https://myaccount.google.com/security
+ * 2. Bật "Xác minh 2 bước" (2-Step Verification)
+ * 3. Tìm kiếm "Mật khẩu ứng dụng" (App Passwords) hoặc truy cập https://myaccount.google.com/apppasswords
+ * 4. Tạo mật khẩu ứng dụng mới (ví dụ tên: ComputerStore) và copy chuỗi 16 ký tự.
+ * 5. Điền email và chuỗi 16 ký tự vào bên dưới.
+ */
+
+return [
+    'host'       => 'smtp.gmail.com',
+    'port'       => 587,
+    'encryption' => 'tls', // 'tls' (port 587) hoặc 'ssl' (port 465)
+    'username'   => 'your-email@gmail.com',
+    'password'   => 'your-16-char-app-password', // Mật khẩu ứng dụng 16 ký tự, KHÔNG dùng mật khẩu đăng nhập thông thường
+    'from_email' => 'your-email@gmail.com',
+    'from_name'  => 'Computer Store',
+    'debug_mode' => true, // Đặt là true khi đang dev/test để xem chi tiết lỗi kỹ thuật nếu có
+    'app_url'    => '', // Để trống sẽ tự động nhận diện theo domain/port hiện tại (vd: http://localhost:8080/chuyennghanh)
+];

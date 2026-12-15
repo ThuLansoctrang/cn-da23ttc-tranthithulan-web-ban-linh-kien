@@ -1,0 +1,10 @@
+# Tắt hiển thị danh sách file trong thư mục
+Options -Indexes
+
+SetEnv FLASH_SALE_END_AT "2026-11-10T23:59:59+07:00"
+
+# Chặn truy cập trực tiếp vào file includes (chỉ PHP được include)
+<FilesMatch "^(topbar)\.php$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>

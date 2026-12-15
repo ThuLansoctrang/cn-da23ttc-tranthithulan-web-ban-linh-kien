@@ -1,0 +1,22 @@
+# Local secret configs
+/src/config/database.local.php
+/src/config/mail.local.php
+/src/config/payment.local.php
+
+# Logs
+/src/logs/*.log
+!/src/logs/.gitkeep
+
+# AI / Skill / IDE config folders
+/.agent/
+/.agents/
+/.codex/
+/.cursor/
+/.gemini/
+/.impeccable/
+/.kiro/
+/.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db

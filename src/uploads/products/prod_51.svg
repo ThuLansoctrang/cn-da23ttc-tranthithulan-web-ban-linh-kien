@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <rect width="400" height="400" rx="24" fill="#fce7f3"/>
+  <rect x="40" y="40" width="320" height="230" rx="18" fill="#ffffff" stroke="#db2777" stroke-width="3" stroke-opacity="0.25"/>
+  <circle cx="200" cy="145" r="46" fill="#fce7f3"/>
+  <rect x="176" y="121" width="48" height="48" rx="10" fill="none" stroke="#db2777" stroke-width="4"/>
+  <circle cx="200" cy="145" r="10" fill="#db2777"/>
+  <text x="200" y="238" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#db2777">Bàn phím</text>
+  <text x="200" y="318" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#0f172a">Razer BlackWidow V3 Tenkeyless ...</text>
+  <text x="200" y="346" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#64748b">Computer Store</text>
+</svg>
