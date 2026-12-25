@@ -44,47 +44,47 @@ if (!function_exists('cs_search_products')) {
      */
     function cs_search_products(PDO $conn, string $keyword, array $filters = []): array
     {
-        $where = ["p.status = 'active'"];
+        $where = ["p.trang_thai = 'active'"];
         $params = [];
 
         if (!empty($filters['category_id'])) {
-            $where[] = "p.category_id = :category_id";
+            $where[] = "p.ma_danh_muc = :category_id";
             $params[':category_id'] = (int)$filters['category_id'];
         }
         if (isset($filters['min_price']) && $filters['min_price'] !== '') {
-            $where[] = "p.price >= :min_price";
+            $where[] = "p.gia_ban >= :min_price";
             $params[':min_price'] = (float)$filters['min_price'];
         }
         if (isset($filters['max_price']) && $filters['max_price'] !== '') {
-            $where[] = "p.price <= :max_price";
+            $where[] = "p.gia_ban <= :max_price";
             $params[':max_price'] = (float)$filters['max_price'];
         }
         if (($filters['stock'] ?? '') === 'in') {
-            $where[] = "p.quantity > 0";
+            $where[] = "p.so_luong > 0";
         } elseif (($filters['stock'] ?? '') === 'out') {
-            $where[] = "p.quantity = 0";
+            $where[] = "p.so_luong = 0";
         }
 
         $sql = "
             SELECT
-                p.product_id,
-                p.category_id,
-                p.product_name,
-                p.description,
-                p.price,
-                p.sale_price,
-                p.quantity,
-                p.created_at,
-                c.category_name,
+                p.ma_san_pham AS product_id,
+                p.ma_danh_muc AS category_id,
+                p.ten_san_pham AS product_name,
+                p.mo_ta AS description,
+                p.gia_ban AS price,
+                (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price,
+                p.so_luong AS quantity,
+                p.ngay_tao AS created_at,
+                c.ten_danh_muc AS category_name,
                 (
-                    SELECT pi.image_url
-                    FROM product_images pi
-                    WHERE pi.product_id = p.product_id
-                    ORDER BY pi.is_primary DESC, pi.image_id ASC
+                    SELECT pi.duong_dan_anh
+                    FROM hinh_anh_san_pham pi
+                    WHERE pi.ma_san_pham = p.ma_san_pham
+                    ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC
                     LIMIT 1
                 ) AS image_url
-            FROM products p
-            LEFT JOIN categories c ON p.category_id = c.category_id
+            FROM san_pham p
+            LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
             WHERE " . implode(' AND ', $where);
 
         $stmt = $conn->prepare($sql);

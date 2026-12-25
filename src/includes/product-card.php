@@ -24,6 +24,44 @@ if (!function_exists('_pcFmt')) {
         return number_format((float)$p, 0, ',', '.') . ' đ';
     }
 }
+if (!function_exists('_pcFmtSold')) {
+    function _pcFmtSold(int $n): string {
+        if ($n >= 1000) {
+            return str_replace('.', ',', rtrim(rtrim(number_format($n / 1000, 1, '.', ''), '0'), '.')) . 'k';
+        }
+        return number_format($n, 0, ',', '.');
+    }
+}
+if (!function_exists('_pcGetSoldCount')) {
+    function _pcGetSoldCount(int $productId): int {
+        static $soldMap = null;
+        if ($soldMap === null) {
+            $soldMap = [];
+            try {
+                global $conn;
+                $db = ($conn instanceof \PDO) ? $conn : (class_exists('\App\Core\Database') ? \App\Core\Database::getConnection() : null);
+                if (!$db) {
+                    $soldMap = [];
+                    return 0;
+                }
+                $rows = $db->query("
+                    SELECT od.ma_san_pham, COALESCE(SUM(od.so_luong), 0) AS sold_count
+                    FROM chi_tiet_don_hang od
+                    INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+                    WHERE o.trang_thai IN ('completed', 'delivered')
+                    GROUP BY od.ma_san_pham
+                ")->fetchAll(\PDO::FETCH_ASSOC);
+                foreach ($rows as $r) {
+                    $soldMap[(int)$r['ma_san_pham']] = (int)$r['sold_count'];
+                }
+            } catch (\Throwable $e) {
+                $soldMap = [];
+            }
+        }
+        return $soldMap[$productId] ?? 0;
+    }
+}
+$_csold = isset($card['sold_count']) ? (int)$card['sold_count'] : _pcGetSoldCount($_cid);
 ?>
 <article class="pc-card">
 
@@ -103,9 +141,52 @@ if (!function_exists('_pcFmt')) {
                 </svg>
                 Bảo hành theo linh kiện
             </span>
+            <span class="pc-sold" style="font-size:12px;color:#64748b;font-weight:500;width:100%;">
+                Đã bán: <?= _pcFmtSold($_csold) ?>
+            </span>
         </div>
 
         <!-- Nút chức năng -->
+        <?php if (($pcCardMode ?? '') === 'buy_now_and_add'): ?>
+        <div class="pc-actions">
+            <?php if ($_instock): ?>
+            <form action="<?= $baseUrl ?>cart.php" method="POST" data-buy-now="1" style="flex:1;display:flex;">
+                <input type="hidden" name="product_id" value="<?= $_cid ?>">
+                <input type="hidden" name="quantity"   value="1">
+                <input type="hidden" name="action"     value="add">
+                <input type="hidden" name="buy_now"    value="1">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" class="pc-btn-cart">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <circle cx="9"  cy="21" r="1"/>
+                        <circle cx="20" cy="21" r="1"/>
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+                    </svg>
+                    Mua ngay
+                </button>
+            </form>
+            <?php else: ?>
+            <button class="pc-btn-cart" disabled>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="9"  cy="21" r="1"/>
+                    <circle cx="20" cy="21" r="1"/>
+                    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+                </svg>
+                Hết hàng
+            </button>
+            <?php endif; ?>
+        </div>
+        <button type="button" class="compare-add-btn js-pc-add-stay"
+                data-product-id="<?= $_cid ?>"
+                data-cart-url="<?= $baseUrl ?>cart.php"
+                data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                <?= !$_instock ? 'disabled' : '' ?>>
+            Thêm vào giỏ hàng
+        </button>
+        <span class="compare-add-status js-pc-add-status" aria-live="polite"></span>
+        <?php else: ?>
         <div class="pc-actions">
             <?php if ($_instock): ?>
             <form action="<?= $baseUrl ?>cart.php" method="POST" style="flex:1;display:flex;">
@@ -142,6 +223,7 @@ if (!function_exists('_pcFmt')) {
             So sánh
         </button>
         <span class="compare-add-status" aria-live="polite"></span>
+        <?php endif; ?>
 
     </div><!-- /pc-card-info -->
 </article>

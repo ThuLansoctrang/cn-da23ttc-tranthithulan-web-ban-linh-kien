@@ -1,10 +1,8 @@
 <?php
-session_start();
-require_once __DIR__ . "/config/database.php";
+require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/database.php';
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+
 
 function formatAccPrice($price): string {
     return number_format((float)$price, 0, ",", ".") . " đ";
@@ -48,12 +46,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $profileError = "Số điện thoại không hợp lệ.";
         } else {
             try {
-                $check = $conn->prepare("SELECT user_id FROM users WHERE email = ? AND user_id <> ? LIMIT 1");
+                $check = $conn->prepare("SELECT ma_nguoi_dung FROM nguoi_dung WHERE email = ? AND ma_nguoi_dung <> ? LIMIT 1");
                 $check->execute([$email, $userId]);
                 if ($check->fetch()) {
                     $profileError = "Email này đã được sử dụng bởi tài khoản khác.";
                 } else {
-                    $update = $conn->prepare("UPDATE users SET full_name = ?, email = ?, phone = ? WHERE user_id = ?");
+                    $update = $conn->prepare("UPDATE nguoi_dung SET ho_ten = ?, email = ?, so_dien_thoai = ? WHERE ma_nguoi_dung = ?");
                     $update->execute([$fullName, $email, $phone !== "" ? $phone : null, $userId]);
                     $_SESSION["full_name"] = $fullName;
                     $profileSuccess = "Cập nhật thông tin cá nhân thành công.";
@@ -80,14 +78,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $pwError = "Mật khẩu xác nhận không khớp với mật khẩu mới.";
         } else {
             try {
-                $pwStmt = $conn->prepare("SELECT password FROM users WHERE user_id = ? LIMIT 1");
+                $pwStmt = $conn->prepare("SELECT mat_khau FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1");
                 $pwStmt->execute([$userId]);
                 $storedHash = (string)$pwStmt->fetchColumn();
                 if ($storedHash === "" || !password_verify($currentPassword, $storedHash)) {
                     $pwError = "Mật khẩu hiện tại không chính xác.";
                 } else {
                     $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                    $updatePw = $conn->prepare("UPDATE users SET password = ? WHERE user_id = ?");
+                    $updatePw = $conn->prepare("UPDATE nguoi_dung SET mat_khau = ? WHERE ma_nguoi_dung = ?");
                     $updatePw->execute([$newHash, $userId]);
                     $pwSuccess = "Đổi mật khẩu thành công! Hãy ghi nhớ mật khẩu mới của bạn.";
                 }
@@ -108,7 +106,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-$stmt = $conn->prepare("SELECT user_id, full_name, username, email, phone, role, status, created_at FROM users WHERE user_id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT ma_nguoi_dung AS user_id, ho_ten AS full_name, ten_dang_nhap AS username, email, so_dien_thoai AS phone, vai_tro AS role, trang_thai AS status, ngay_tao AS created_at FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1");
 $stmt->execute([$userId]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$user) {
@@ -117,14 +115,14 @@ if (!$user) {
 }
 
 $recentOrdersStmt = $conn->prepare(
-    "SELECT o.order_id, o.order_date, o.total_amount, o.status,
-            (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.order_id) AS item_count,
-            (SELECT p.product_name FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = o.order_id ORDER BY od.order_detail_id ASC LIMIT 1) AS first_product_name,
-            (SELECT pi.image_url FROM order_details od JOIN product_images pi ON pi.product_id = od.product_id WHERE od.order_id = o.order_id ORDER BY od.order_detail_id ASC, pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS first_product_image
-     FROM orders o
-     WHERE o.user_id = ?
-       AND EXISTS (SELECT 1 FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = o.order_id)
-     ORDER BY o.order_id DESC
+    "SELECT o.ma_don_hang AS order_id, o.ngay_dat_hang AS order_date, o.tong_tien AS total_amount, o.trang_thai AS status,
+            (SELECT COUNT(*) FROM chi_tiet_don_hang od WHERE od.ma_don_hang = o.ma_don_hang) AS item_count,
+            (SELECT p.ten_san_pham FROM chi_tiet_don_hang od JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham WHERE od.ma_don_hang = o.ma_don_hang ORDER BY od.ma_chi_tiet_don_hang ASC LIMIT 1) AS first_product_name,
+            (SELECT pi.duong_dan_anh FROM chi_tiet_don_hang od JOIN hinh_anh_san_pham pi ON pi.ma_san_pham = od.ma_san_pham WHERE od.ma_don_hang = o.ma_don_hang ORDER BY od.ma_chi_tiet_don_hang ASC, pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS first_product_image
+     FROM don_hang o
+     WHERE o.ma_nguoi_dung = ?
+       AND EXISTS (SELECT 1 FROM chi_tiet_don_hang od JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham WHERE od.ma_don_hang = o.ma_don_hang)
+     ORDER BY o.ma_don_hang DESC
      LIMIT 3"
 );
 $recentOrdersStmt->execute([$userId]);
@@ -133,12 +131,15 @@ $recentOrders = $recentOrdersStmt->fetchAll(PDO::FETCH_ASSOC);
 $activeTab = (($_GET["tab"] ?? "") === "profile" || $action === "update_profile" || $action === "change_password") ? "profile" : "overview";
 
 $statusMap = [
-    "pending"    => ["Chờ xác nhận", "badge-warning"],
-    "confirmed"  => ["Đang chuẩn bị hàng", "badge-info"],
-    "processing" => ["Đang chuẩn bị hàng", "badge-info"],
-    "shipping"   => ["Đang giao hàng", "badge-info"],
-    "completed"  => ["Đã giao", "badge-success"],
-    "cancelled"  => ["Đã hủy", "badge-danger"],
+    "pending"    => ["Chờ xác nhận", "order-status-badge--pending"],
+    "confirmed"  => ["Đang chuẩn bị hàng", "order-status-badge--confirmed"],
+    "preparing"  => ["Đang chuẩn bị hàng", "order-status-badge--preparing"],
+    "processing" => ["Đang chuẩn bị hàng", "order-status-badge--processing"],
+    "shipping"   => ["Đang giao hàng", "order-status-badge--shipping"],
+    "completed"  => ["Đã giao", "order-status-badge--completed"],
+    "delivered"  => ["Đã giao", "order-status-badge--delivered"],
+    "cancelled"  => ["Đã hủy", "order-status-badge--cancelled"],
+    "failed"     => ["Thất bại", "order-status-badge--failed"],
 ];
 
 $currentPage = basename($_SERVER["SCRIPT_NAME"]);
@@ -156,7 +157,7 @@ $pageTitle = "Tài khoản của tôi - Computer Store";
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
     <style>
         .acc-page { background: #F5F7FB; min-height: 72vh; padding: 28px 0 64px; font-family: 'Be Vietnam Pro', sans-serif; }
-        .acc-container { width: min(1200px, calc(100% - 32px)); margin: 0 auto; }
+        .acc-container { width: min(1320px, calc(100% - 32px)); margin: 0 auto; }
         .acc-breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #64748B; margin-bottom: 12px; }
         .acc-breadcrumb a:hover { color: #2563EB; }
         .acc-head { margin-bottom: 24px; }
@@ -191,11 +192,6 @@ $pageTitle = "Tài khoản của tôi - Computer Store";
         .acc-table th { text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 700; color: #64748B; border-bottom: 1px solid #E2E8F0; text-transform: uppercase; }
         .acc-table td { padding: 12px; border-bottom: 1px solid #F1F5F9; color: #0F172A; }
         .acc-table tr:last-child td { border-bottom: none; }
-        .acc-badge { display: inline-flex; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-        .badge-warning { background: #FEF3C7; color: #B45309; }
-        .badge-info { background: #DBEAFE; color: #1D4ED8; }
-        .badge-success { background: #DCFCE7; color: #15803D; }
-        .badge-danger { background: #FEE2E2; color: #B91C1C; }
         .acc-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
         .acc-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
         .acc-field label { font-size: 13px; font-weight: 600; color: #334155; }
@@ -296,6 +292,16 @@ $pageTitle = "Tài khoản của tôi - Computer Store";
                         <?php if (!$recentOrders): ?>
                             <p class="acc-section-desc">Bạn chưa có đơn hàng nào. <a href="products.php" class="acc-link">Tiếp tục mua sắm</a></p>
                         <?php else: ?>
+                            <style>
+                                .acc-table-wrap { overflow-x: auto; }
+                                .acc-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+                                .acc-table th:nth-child(1), .acc-table td:nth-child(1) { width: 46%; }
+                                .acc-table th:nth-child(2), .acc-table td:nth-child(2) { width: 16%; white-space: nowrap; }
+                                .acc-table th:nth-child(3), .acc-table td:nth-child(3) { width: 15%; white-space: nowrap; }
+                                .acc-table th:nth-child(4), .acc-table td:nth-child(4) { width: 15%; white-space: nowrap; }
+                                .acc-table th:nth-child(5), .acc-table td:nth-child(5) { width: 8%; white-space: nowrap; text-align: center; }
+                                .acc-table td:nth-child(4) .acc-badge { white-space: nowrap; }
+                            </style>
                             <div class="acc-table-wrap">
                                 <table class="acc-table">
                                     <thead>
@@ -309,7 +315,7 @@ $pageTitle = "Tài khoản của tôi - Computer Store";
                                     </thead>
                                     <tbody>
                                     <?php foreach ($recentOrders as $ord):
-                                        [$stLabel, $stClass] = $statusMap[$ord["status"]] ?? [$ord["status"], "badge-info"];
+                                        [$stLabel, $stClass] = $statusMap[$ord["status"]] ?? [$ord["status"], "order-status-badge--other"];
                                         $itemCount = (int)($ord["item_count"] ?? 0);
                                         $firstName = trim((string)($ord["first_product_name"] ?? ""));
                                         $firstImg = trim((string)($ord["first_product_image"] ?? ""));
@@ -334,7 +340,7 @@ $pageTitle = "Tài khoản của tôi - Computer Store";
                                             </td>
                                             <td><?= e(date("d/m/Y, H:i", strtotime((string)$ord["order_date"]))) ?></td>
                                             <td><strong><?= formatAccPrice($ord["total_amount"]) ?></strong></td>
-                                            <td><span class="acc-badge <?= e($stClass) ?>"><?= e($stLabel) ?></span></td>
+                                            <td><span class="order-status-badge <?= e($stClass) ?>"><?= e($stLabel) ?></span></td>
                                             <td><a href="my-orders.php?order_id=<?= (int)$ord["order_id"] ?>" class="acc-link">Chi tiết</a></td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -458,3 +464,4 @@ document.querySelectorAll('.js-toggle-pw').forEach(function (btn) {
 <?php require_once __DIR__ . "/includes/footer.php"; ?>
 </body>
 </html>
+

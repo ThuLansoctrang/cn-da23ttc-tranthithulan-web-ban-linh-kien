@@ -1,15 +1,15 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
-require_once __DIR__ . '/includes/stats_service.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/admin/includes/stats_service.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+if (!function_exists('e')) {  }
 require_roles($conn, ['admin', 'manager']);
 
 $role = (string)($_SESSION['role'] ?? 'manager');
 $allowedGroups = cs_stats_allowed_groups($role);
-$categories = $conn->query("SELECT category_id, category_name FROM categories WHERE status = 'active' ORDER BY category_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+$categories = $conn->query("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai = 'active' ORDER BY ten_danh_muc ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 $pageHeading = $role === 'manager' ? 'Báo cáo kinh doanh' : 'Thống kê & Báo cáo';
 ?>
@@ -25,7 +25,7 @@ $pageHeading = $role === 'manager' ? 'Báo cáo kinh doanh' : 'Thống kê & Bá
     <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
 </head>
 <body class="admin-body">
-<?php include __DIR__ . '/includes/sidebar.php'; ?>
+<?php include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 

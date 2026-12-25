@@ -1,9 +1,9 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+if (!function_exists('e')) {  }
 function fmtPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; }
 function fmtCompactMoney($p) {
     $v = (float)$p;
@@ -18,45 +18,45 @@ function fmtCompactMoney($p) {
 
 require_roles($conn, ['admin']);
 
-$categories = $conn->query("SELECT category_id, category_name FROM categories WHERE status = 'active' ORDER BY category_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+$categories = $conn->query("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai = 'active' ORDER BY ten_danh_muc ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 /* Khu vực A – Tổng quan cửa hàng */
 $overview = $conn->query("
     SELECT
-        (SELECT COUNT(*) FROM products WHERE status = 'active') AS total_products,
-        (SELECT COUNT(*) FROM orders) AS total_orders,
-        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS total_customers,
-        (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status = 'completed') AS total_revenue,
-        (SELECT COUNT(*) FROM products WHERE status = 'active' AND quantity > 0 AND quantity <= 5) AS low_stock_count
+        (SELECT COUNT(*) FROM san_pham WHERE trang_thai = 'active') AS total_products,
+        (SELECT COUNT(*) FROM don_hang) AS total_orders,
+        (SELECT COUNT(*) FROM nguoi_dung WHERE vai_tro = 'customer') AS total_customers,
+        (SELECT COALESCE(SUM(tong_tien), 0) FROM don_hang WHERE trang_thai = 'completed') AS total_revenue,
+        (SELECT COUNT(*) FROM san_pham WHERE trang_thai = 'active' AND so_luong > 0 AND so_luong <= 5) AS low_stock_count
 ")->fetch(PDO::FETCH_ASSOC);
 
 /* Khu vực C – Đơn hàng cần xử lý */
 $actionOrders = $conn->query("
-    SELECT o.order_id, o.shipping_name, o.total_amount, o.status, o.order_date
-    FROM orders o
-    WHERE o.status IN ('pending', 'confirmed', 'processing', 'shipping')
-    ORDER BY o.order_date DESC
+    SELECT o.ma_don_hang AS order_id, o.ten_nguoi_nhan AS shipping_name, o.tong_tien AS total_amount, o.trang_thai AS status, o.ngay_dat_hang AS order_date
+    FROM don_hang o
+    WHERE o.trang_thai IN ('pending', 'confirmed', 'processing', 'shipping')
+    ORDER BY o.ngay_dat_hang DESC
     LIMIT 8
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 /* Khu vực D – Hoạt động gần đây */
 $recentOrders = $conn->query("
-    SELECT order_id, shipping_name, total_amount, status, order_date
-    FROM orders ORDER BY order_id DESC LIMIT 5
+    SELECT ma_don_hang AS order_id, ten_nguoi_nhan AS shipping_name, tong_tien AS total_amount, trang_thai AS status, ngay_dat_hang AS order_date
+    FROM don_hang ORDER BY ma_don_hang DESC LIMIT 5
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $lowStockProducts = $conn->query("
-    SELECT p.product_id, p.product_name, p.quantity, COALESCE(c.category_name, 'Khác') AS category_name
-    FROM products p
-    LEFT JOIN categories c ON p.category_id = c.category_id
-    WHERE p.status = 'active' AND p.quantity <= 5
-    ORDER BY p.quantity ASC LIMIT 5
+    SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.so_luong AS quantity, COALESCE(c.ten_danh_muc, 'Khác') AS category_name
+    FROM san_pham p
+    LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+    WHERE p.trang_thai = 'active' AND p.so_luong <= 5
+    ORDER BY p.so_luong ASC LIMIT 5
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $recentPayments = $conn->query("
-    SELECT p.payment_id, p.order_id, p.payment_method, p.amount, p.payment_status, p.created_at
-    FROM payments p
-    ORDER BY p.payment_id DESC LIMIT 5
+    SELECT p.ma_thanh_toan AS payment_id, p.ma_don_hang AS order_id, p.phuong_thuc_thanh_toan AS payment_method, p.so_tien AS amount, p.trang_thai_thanh_toan AS payment_status, p.ngay_tao AS created_at
+    FROM thanh_toan p
+    ORDER BY p.ma_thanh_toan DESC LIMIT 5
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $pageHeading = 'Dashboard';
@@ -116,7 +116,7 @@ $pageHeading = 'Dashboard';
     </style>
 </head>
 <body class="admin-body">
-<?php include __DIR__ . '/includes/sidebar.php'; ?>
+<?php include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 <main class="admin-container">
 
     <!-- KHU VỰC A – TỔNG QUAN CỬA HÀNG -->

@@ -1,9 +1,10 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+if (!function_exists('e')) {  }
 function fmtPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; }
 
 require_roles($conn, ['admin', 'manager']);
@@ -13,7 +14,7 @@ if (empty($_SESSION['csrf_token'])) {
 
 function getSetting(PDO $conn, string $key, string $default = ''): string
 {
-    $s = $conn->prepare("SELECT setting_value FROM site_settings WHERE setting_key = ? LIMIT 1");
+    $s = $conn->prepare("SELECT gia_tri_cai_dat FROM cai_dat_he_thong WHERE khoa_cai_dat = ? LIMIT 1");
     $s->execute([$key]);
     $v = $s->fetchColumn();
     return $v !== false ? (string)$v : $default;
@@ -21,7 +22,7 @@ function getSetting(PDO $conn, string $key, string $default = ''): string
 
 function saveSetting(PDO $conn, string $key, string $val): void
 {
-    $conn->prepare("INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+    $conn->prepare("INSERT INTO cai_dat_he_thong (khoa_cai_dat, gia_tri_cai_dat) VALUES (?, ?) ON DUPLICATE KEY UPDATE gia_tri_cai_dat = VALUES(gia_tri_cai_dat)")
          ->execute([$key, $val]);
 }
 
@@ -37,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             if ($act === 'toggle_sale') {
                 $en = ($_POST['enabled'] ?? '') === '1' ? '1' : '0';
+                $oldEn = getSetting($conn, 'flash_sale_enabled', '1');
                 saveSetting($conn, 'flash_sale_enabled', $en);
+                log_activity($conn, 'status_update', 'flash_sale', null, $en === '1' ? 'Bật chương trình Flash Sale' : 'Tắt chương trình Flash Sale', ['trang_thai' => $oldEn], ['trang_thai' => $en]);
                 $msg = $en === '1' ? 'Đã bật chương trình Flash Sale.' : 'Đã tắt chương trình Flash Sale.';
             } elseif ($act === 'save_schedule') {
                 $st = trim($_POST['flash_start'] ?? '');
@@ -45,14 +48,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($st === '' || $en === '' || strtotime($en) <= strtotime($st)) {
                     throw new InvalidArgumentException('Thời gian kết thúc phải sau thời gian bắt đầu.');
                 }
+                $oldSt = getSetting($conn, 'flash_sale_start', '');
+                $oldEn = getSetting($conn, 'flash_sale_end', '');
                 saveSetting($conn, 'flash_sale_start', $st);
                 saveSetting($conn, 'flash_sale_end', $en);
+                log_activity($conn, 'update', 'flash_sale', null, 'Cập nhật lịch trình Flash Sale', ['bat_dau_flash_sale' => $oldSt, 'ket_thuc_flash_sale' => $oldEn], ['bat_dau_flash_sale' => $st, 'ket_thuc_flash_sale' => $en]);
                 $msg = 'Đã cập nhật thời gian chương trình Flash Sale.';
             } elseif ($act === 'add_flash_product' || $act === 'edit_flash_product') {
                 $pid = (int)($_POST['product_id'] ?? 0);
                 $dType = ($_POST['discount_type'] ?? 'percent') === 'amount' ? 'amount' : 'percent';
                 $dVal = (float)($_POST['discount_value'] ?? 0);
-                $ps = $conn->prepare("SELECT product_id, product_name, price, sale_price, quantity, status FROM products WHERE product_id = ?");
+                $ps = $conn->prepare("SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.gia_ban AS price, (SELECT km.gia_khuyen_mai FROM khuyen_mai km WHERE km.ma_san_pham = p.ma_san_pham AND km.trang_thai = 'active' AND km.ngay_bat_dau <= NOW() AND km.ngay_ket_thuc >= NOW() ORDER BY km.gia_khuyen_mai ASC LIMIT 1) AS sale_price, p.so_luong AS quantity, p.trang_thai AS status FROM san_pham p WHERE p.ma_san_pham = ?");
                 $ps->execute([$pid]);
                 $prod = $ps->fetch(PDO::FETCH_ASSOC);
                 if (!$prod || $prod['status'] !== 'active' || (int)$prod['quantity'] <= 0) {
@@ -66,11 +72,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($sale <= 0 || $sale >= $orig) {
                     throw new InvalidArgumentException('Giá khuyến mãi phải lớn hơn 0 và nhỏ hơn giá gốc.');
                 }
-                $conn->prepare("UPDATE products SET sale_price = ? WHERE product_id = ?")->execute([$sale, $pid]);
+                $activeKm = $conn->prepare("SELECT ma_khuyen_mai FROM khuyen_mai WHERE ma_san_pham = ? AND trang_thai = 'active' AND ngay_bat_dau <= NOW() AND ngay_ket_thuc >= NOW() ORDER BY ma_khuyen_mai DESC LIMIT 1");
+                $activeKm->execute([$pid]);
+                $kmId = $activeKm->fetchColumn();
+                if ($kmId) {
+                    $conn->prepare("UPDATE khuyen_mai SET gia_khuyen_mai = ? WHERE ma_khuyen_mai = ?")->execute([$sale, (int)$kmId]);
+                } else {
+                    $stVal = str_replace('T', ' ', getSetting($conn, 'flash_sale_start', date('Y-m-d H:i:s')));
+                    $enVal = str_replace('T', ' ', getSetting($conn, 'flash_sale_end', date('Y-m-d H:i:s', strtotime('+7 days'))));
+                    if (strtotime($enVal) <= strtotime($stVal)) {
+                        $stVal = date('Y-m-d H:i:s');
+                        $enVal = date('Y-m-d H:i:s', strtotime('+7 days'));
+                    }
+                    $conn->prepare("INSERT INTO khuyen_mai (ma_san_pham, ten_khuyen_mai, gia_khuyen_mai, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_nguoi_tao) VALUES (?, ?, ?, ?, ?, 'active', ?)")
+                         ->execute([$pid, 'Flash Sale - ' . $prod['product_name'], $sale, $stVal, $enVal, !empty($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null]);
+                }
+                log_activity($conn, $act === 'add_flash_product' ? 'create' : 'update', 'flash_sale', $pid, ($act === 'add_flash_product' ? 'Thêm ' : 'Cập nhật ') . $prod['product_name'] . ' trong Flash Sale', ['gia_khuyen_mai' => $prod['sale_price']], ['gia_khuyen_mai' => $sale]);
                 $msg = ($act === 'add_flash_product' ? 'Đã thêm ' : 'Đã cập nhật ') . $prod['product_name'] . ' vào Flash Sale.';
             } elseif ($act === 'remove_flash_product') {
                 $pid = (int)($_POST['product_id'] ?? 0);
-                $conn->prepare("UPDATE products SET sale_price = NULL WHERE product_id = ?")->execute([$pid]);
+                $oldSale = $conn->prepare("SELECT p.ten_san_pham, (SELECT km.gia_khuyen_mai FROM khuyen_mai km WHERE km.ma_san_pham = p.ma_san_pham AND km.trang_thai = 'active' AND km.ngay_bat_dau <= NOW() AND km.ngay_ket_thuc >= NOW() LIMIT 1) AS gia_khuyen_mai FROM san_pham p WHERE p.ma_san_pham = ?");
+                $oldSale->execute([$pid]);
+                $oldRow = $oldSale->fetch(PDO::FETCH_ASSOC);
+                $conn->prepare("UPDATE khuyen_mai SET trang_thai = 'ended' WHERE ma_san_pham = ? AND trang_thai = 'active' AND ngay_ket_thuc >= NOW()")->execute([$pid]);
+                if ($oldRow) {
+                    log_activity($conn, 'delete', 'flash_sale', $pid, 'Gỡ sản phẩm khỏi Flash Sale: ' . $oldRow['ten_san_pham'], ['gia_khuyen_mai' => $oldRow['gia_khuyen_mai']], ['gia_khuyen_mai' => null]);
+                }
                 $msg = 'Đã gỡ sản phẩm khỏi Flash Sale.';
             } elseif ($act === 'add_coupon') {
                 $code = strtoupper(trim($_POST['code'] ?? ''));
@@ -111,18 +138,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pid = (int)($_POST['product_id'] ?? 0);
                 $turnOn = ($_POST['turn_on'] ?? '') === '1';
                 if ($turnOn) {
-                    $ps = $conn->prepare("SELECT price FROM products WHERE product_id = ? AND status = 'active'");
+                    $ps = $conn->prepare("SELECT gia_ban FROM san_pham WHERE ma_san_pham = ? AND trang_thai = 'active'");
                     $ps->execute([$pid]);
                     $orig = (float)$ps->fetchColumn();
                     if ($orig > 0) {
                         $sale = round($orig * 0.9, -3);
                         if ($sale > 0 && $sale < $orig) {
-                            $conn->prepare("UPDATE products SET sale_price = ? WHERE product_id = ?")->execute([$sale, $pid]);
+                            $stVal = date('Y-m-d H:i:s');
+                            $enVal = date('Y-m-d H:i:s', strtotime('+7 days'));
+                            $conn->prepare("INSERT INTO khuyen_mai (ma_san_pham, ten_khuyen_mai, gia_khuyen_mai, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_nguoi_tao) VALUES (?, 'Flash Sale nhanh', ?, ?, ?, 'active', ?)")
+                                 ->execute([$pid, $sale, $stVal, $enVal, !empty($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null]);
                         }
                     }
                     $msg = 'Đã bật Flash Sale cho sản phẩm.';
                 } else {
-                    $conn->prepare("UPDATE products SET sale_price = NULL WHERE product_id = ?")->execute([$pid]);
+                    $conn->prepare("UPDATE khuyen_mai SET trang_thai = 'ended' WHERE ma_san_pham = ? AND trang_thai = 'active' AND ngay_ket_thuc >= NOW()")->execute([$pid]);
                     $msg = 'Đã tắt Flash Sale cho sản phẩm.';
                 }
             }
@@ -144,30 +174,31 @@ $perPage  = (int)($_GET['per_page'] ?? 10);
 if (!in_array($perPage, [10, 20, 50], true)) $perPage = 10;
 $page     = max(1, (int)($_GET['page'] ?? 1));
 
-$where = ["p.status = 'active'"];
+$where = ["p.trang_thai = 'active'"];
 $params = [];
 if ($q !== '') {
     if (preg_match('/^#?(\d+)$/', $q, $m)) {
-        $where[] = "(p.product_id = ? OR p.product_name LIKE ?)";
+        $where[] = "(p.ma_san_pham = ? OR p.ten_san_pham LIKE ?)";
         $params[] = (int)$m[1];
         $params[] = '%' . $q . '%';
     } else {
-        $where[] = "p.product_name LIKE ?";
+        $where[] = "p.ten_san_pham LIKE ?";
         $params[] = '%' . $q . '%';
     }
 }
 if ($catId > 0) {
-    $where[] = "p.category_id = ?";
+    $where[] = "p.ma_danh_muc = ?";
     $params[] = $catId;
 }
+$activeKmExists = "EXISTS (SELECT 1 FROM khuyen_mai km WHERE km.ma_san_pham = p.ma_san_pham AND km.trang_thai = 'active' AND km.ngay_bat_dau <= NOW() AND km.ngay_ket_thuc >= NOW() AND km.gia_khuyen_mai > 0 AND km.gia_khuyen_mai < p.gia_ban)";
 if ($fsStatus === 'inactive') {
-    $where[] = "(p.sale_price IS NULL OR p.sale_price <= 0 OR p.sale_price >= p.price)";
+    $where[] = "NOT $activeKmExists";
 } else {
-    $where[] = "(p.sale_price IS NOT NULL AND p.sale_price > 0 AND p.sale_price < p.price)";
+    $where[] = "$activeKmExists";
 }
 $whereSql = implode(' AND ', $where);
 
-$cntStmt = $conn->prepare("SELECT COUNT(*) FROM products p WHERE $whereSql");
+$cntStmt = $conn->prepare("SELECT COUNT(*) FROM san_pham p WHERE $whereSql");
 $cntStmt->execute($params);
 $totalRows = (int)$cntStmt->fetchColumn();
 $totalPages = max(1, (int)ceil($totalRows / $perPage));
@@ -175,20 +206,22 @@ $page = min($page, $totalPages);
 $offset = ($page - 1) * $perPage;
 
 $listStmt = $conn->prepare("
-    SELECT p.product_id, p.product_name, p.price, p.sale_price, p.quantity,
-           COALESCE(c.category_name, 'Khác') AS category_name,
-           (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS image_url
-    FROM products p
-    LEFT JOIN categories c ON c.category_id = p.category_id
+    SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.gia_ban AS price,
+           (SELECT km.gia_khuyen_mai FROM khuyen_mai km WHERE km.ma_san_pham = p.ma_san_pham AND km.trang_thai = 'active' AND km.ngay_bat_dau <= NOW() AND km.ngay_ket_thuc >= NOW() ORDER BY km.gia_khuyen_mai ASC LIMIT 1) AS sale_price,
+           p.so_luong AS quantity,
+           COALESCE(c.ten_danh_muc, 'Khác') AS category_name,
+           (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi WHERE pi.ma_san_pham = p.ma_san_pham ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS image_url
+    FROM san_pham p
+    LEFT JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
     WHERE $whereSql
-    ORDER BY (p.sale_price IS NOT NULL AND p.sale_price > 0 AND p.sale_price < p.price) DESC, p.product_id DESC
+    ORDER BY $activeKmExists DESC, p.ma_san_pham DESC
     LIMIT $perPage OFFSET $offset
 ");
 $listStmt->execute($params);
 $products = $listStmt->fetchAll(PDO::FETCH_ASSOC);
 
-$categories = $conn->query("SELECT category_id, category_name FROM categories WHERE status = 'active' ORDER BY category_name ASC")->fetchAll(PDO::FETCH_ASSOC);
-$addCandidates = $conn->query("SELECT product_id, product_name, price FROM products WHERE status = 'active' AND quantity > 0 AND (sale_price IS NULL OR sale_price <= 0 OR sale_price >= price) ORDER BY product_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+$categories = $conn->query("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai = 'active' ORDER BY ten_danh_muc ASC")->fetchAll(PDO::FETCH_ASSOC);
+$addCandidates = $conn->query("SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.gia_ban AS price FROM san_pham p WHERE p.trang_thai = 'active' AND p.so_luong > 0 AND NOT $activeKmExists ORDER BY p.ten_san_pham ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 $pageHeading = 'Quản lý Flash Sale';
 ?>
@@ -249,7 +282,7 @@ $pageHeading = 'Quản lý Flash Sale';
     </style>
 </head>
 <body class="admin-body">
-<?php include __DIR__ . '/includes/sidebar.php'; ?>
+<?php include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 <main class="admin-container">
 
     <?php if ($msg !== ''): ?>
@@ -295,7 +328,7 @@ $pageHeading = 'Quản lý Flash Sale';
                                         <input type="hidden" name="coupon_id" value="<?= e($cp['id']) ?>">
                                         <button type="submit" class="fs-icon-btn" title="Bật/Tắt"><i class="fa-solid fa-power-off"></i></button>
                                     </form>
-                                    <form method="POST" style="margin:0;" onsubmit="return confirm('Xóa mã khuyến mãi này?');">
+                                    <form method="POST" style="margin:0;" data-confirm-title="Xác nhận xóa" data-confirm="Bạn có chắc chắn muốn xóa mã khuyến mãi này không?">
                                         <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
                                         <input type="hidden" name="action" value="delete_coupon">
                                         <input type="hidden" name="coupon_id" value="<?= e($cp['id']) ?>">
@@ -452,7 +485,7 @@ $pageHeading = 'Quản lý Flash Sale';
                                         <i class="fa-solid fa-pen"></i>
                                     </button>
                                     <?php if ($isOn): ?>
-                                    <form method="POST" style="margin:0;" onsubmit="return confirm('Gỡ sản phẩm này khỏi Flash Sale?');">
+                                    <form method="POST" style="margin:0;" data-confirm-title="Xác nhận gỡ sản phẩm" data-confirm="Bạn có chắc chắn muốn gỡ sản phẩm này khỏi Flash Sale không?">
                                         <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
                                         <input type="hidden" name="action" value="remove_flash_product">
                                         <input type="hidden" name="product_id" value="<?= (int)$p['product_id'] ?>">

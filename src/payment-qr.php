@@ -93,11 +93,23 @@ $pageTitle = 'Thanh toán QR - Computer Store';
         .qr-status--paid { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
         .qr-status--warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; text-align: left; line-height: 1.6; }
         .qr-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
-        html.dark-mode .qr-card { background: #161b22; border-color: #303b49; }
-        html.dark-mode .qr-head h1, html.dark-mode .qr-row strong { color: #f8fafc; }
-        html.dark-mode .qr-head p, html.dark-mode .qr-row span { color: #94a3b8; }
-        html.dark-mode .qr-box, html.dark-mode .qr-row { background: #0f141b; border-color: #303b49; }
-        html.dark-mode .qr-copy { background: #1c2532; border-color: #303b49; color: #60a5fa; }
+        html.dark-mode body { background: #0F1118; }
+        html.dark-mode .qr-card { background: #171D27; border-color: #374151; }
+        html.dark-mode .qr-head h1 { color: #FFFFFF; }
+        html.dark-mode .qr-row strong { color: #F1F5F9; }
+        html.dark-mode .qr-head p, html.dark-mode .qr-row span { color: #CBD5E1; }
+        html.dark-mode .qr-box, html.dark-mode .qr-row, html.dark-mode #qr-timer-wrap { background: #1C2532 !important; border-color: #374151 !important; }
+        html.dark-mode #qr-timer-wrap span { color: #CBD5E1 !important; }
+        html.dark-mode #qr-timer-wrap > div:last-child { background: #374151 !important; }
+        html.dark-mode #qr-countdown { color: #4ADE80 !important; }
+        html.dark-mode .qr-copy { background: #1C2532; border-color: #374151; color: #60A5FA; opacity: 1; }
+        html.dark-mode .qr-copy:hover { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+        html.dark-mode .qr-status--pending { background: #1C2532 !important; border-color: #374151 !important; color: #93C5FD !important; opacity: 1 !important; }
+        html.dark-mode .qr-status--paid { background: #14532D !important; border-color: #166534 !important; color: #BBF7D0 !important; opacity: 1 !important; }
+        html.dark-mode .qr-status--warn { background: #78350F !important; border-color: #92400E !important; color: #FDE68A !important; opacity: 1 !important; }
+        html.dark-mode #btn-demo-confirm { background: #15803D !important; color: #FFFFFF !important; opacity: 1 !important; }
+        html.dark-mode #btn-retry-pay, html.dark-mode #btn-view-order { background: #2563EB !important; color: #FFFFFF !important; opacity: 1 !important; }
+        html.dark-mode .qr-actions .btn-back { color: #FFFFFF !important; opacity: 1 !important; }
         @media (max-width: 720px) { .qr-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -109,6 +121,11 @@ $pageTitle = 'Thanh toán QR - Computer Store';
         <div class="qr-head">
             <h1>Quét mã QR để thanh toán</h1>
             <p>Tổng số tiền cần thanh toán: <strong style="color:#2563eb;"><?= fmtQrPrice($amount) ?></strong></p>
+            <?php if ($isDemoMode): ?>
+                <div class="qr-status qr-status--warn" style="margin-top:12px;text-align:center;">
+                    <strong>Chế độ mô phỏng (Demo):</strong> Hệ thống chưa kết nối xác minh giao dịch ngân hàng trực tiếp. Nút xác nhận bên dưới chỉ dùng để mô phỏng hoàn tất đơn hàng trên môi trường thử nghiệm.
+                </div>
+            <?php endif; ?>
         </div>
 
         <?php if (!$isConfigured && !$isDemoMode): ?>
@@ -188,23 +205,14 @@ $pageTitle = 'Thanh toán QR - Computer Store';
         <?php endif; ?>
 
         <div class="qr-actions">
-            <?php if ($isDemoMode && !$isPaid && !$isExpired): ?>
-                <button type="button" id="btn-demo-confirm" class="btn-back" style="background:#16a34a;">
-                    Tôi đã chuyển khoản thành công
-                </button>
-            <?php endif; ?>
-            <a href="checkout.php" id="btn-retry-pay" class="btn-back" style="background:#2563EB;" <?= $isExpired ? '' : 'hidden' ?>>
-                Thanh toán lại
-            </a>
-            <a href="<?= $isPaid && $createdOrderId > 0 ? 'my-orders.php?order_id=' . $createdOrderId : '#' ?>"
-               id="btn-view-order"
-               class="btn-back"
-               <?= ($isPaid && $createdOrderId > 0) ? '' : 'hidden' ?>>
-                Xem chi tiết đơn hàng
-            </a>
             <a href="checkout.php" class="btn-back">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Quay lại
             </a>
+            <?php if ($isDemoMode && !$isPaid && !$isExpired): ?>
+                <button type="button" id="btn-demo-confirm" class="btn-back" style="background:#16a34a;color:#fff;">
+                    Xác nhận mô phỏng đã chuyển khoản (Demo)
+                </button>
+            <?php endif; ?>
         </div>
     </section>
 </main>
@@ -292,18 +300,18 @@ document.querySelectorAll('.qr-copy[data-copy]').forEach(function (btn) {
             fetch('payment-demo-confirm.php', { method: 'POST', body: fd })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
-                    if (d && d.ok) {
+                    if (d && d.ok && d.order_id) {
+                        if (timerId) window.clearInterval(timerId);
+                        window.location.href = 'checkout.php?success=' + encodeURIComponent(d.order_id);
+                        return;
+                    } else if (d && d.ok) {
                         if (timerId) window.clearInterval(timerId);
                         if (timerWrap) timerWrap.hidden = true;
                         if (box) {
                             box.className = 'qr-status qr-status--paid';
-                            box.textContent = d.message || ('Thanh toán thành công! Mã đơn hàng #' + d.order_id + '.');
+                            box.textContent = d.message || 'Thanh toán thành công!';
                         }
                         demoBtn.hidden = true;
-                        if (viewOrderBtn && d.order_id) {
-                            viewOrderBtn.href = 'my-orders.php?order_id=' + d.order_id;
-                            viewOrderBtn.hidden = false;
-                        }
                     } else {
                         alert((d && d.message) ? d.message : 'Không thể xác nhận thanh toán.');
                         demoBtn.disabled = false;

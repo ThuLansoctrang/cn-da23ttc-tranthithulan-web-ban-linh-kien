@@ -1,10 +1,11 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; }
+if (!function_exists('e')) {  }
+if (!function_exists('formatPrice')) { function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; } }
 
 require_roles($conn, ['admin', 'manager']);
 if (empty($_SESSION['csrf_token'])) {
@@ -48,17 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_tracking'])) {
         $oid = (int)($_POST['order_id'] ?? 0);
         $provider = trim($_POST['shipping_provider'] ?? '');
         $trackingCode = trim($_POST['tracking_code'] ?? '');
-        $trackingUrl = trim($_POST['tracking_url'] ?? '');
 
         if ($oid <= 0 || $provider === '' || $trackingCode === '') {
             $msg = 'Vui lòng chọn đơn vị vận chuyển và nhập mã vận đơn.';
             $msgType = 'danger';
-        } elseif ($trackingUrl !== '' && (!filter_var($trackingUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $trackingUrl))) {
-            $msg = 'Liên kết theo dõi vận chuyển không hợp lệ (chỉ chấp nhận http/https).';
-            $msgType = 'danger';
         } else {
-            $updTrack = $conn->prepare("UPDATE orders SET shipping_provider = ?, tracking_code = ?, tracking_url = ? WHERE order_id = ?");
-            $updTrack->execute([$provider, $trackingCode, $trackingUrl !== '' ? $trackingUrl : null, $oid]);
+            $oldTrackStmt = $conn->prepare("SELECT don_vi_van_chuyen, ma_van_don FROM don_hang WHERE ma_don_hang = ?");
+            $oldTrackStmt->execute([$oid]);
+            $oldTrack = $oldTrackStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            $updTrack = $conn->prepare("UPDATE don_hang SET don_vi_van_chuyen = ?, ma_van_don = ? WHERE ma_don_hang = ?");
+            $updTrack->execute([$provider, $trackingCode, $oid]);
+            log_activity($conn, 'update', 'don_hang', $oid, "Cập nhật vận chuyển đơn hàng #$oid", $oldTrack, [
+                'don_vi_van_chuyen' => $provider,
+                'ma_van_don' => $trackingCode,
+            ]);
             $msg = "Đã lưu thông tin vận chuyển cho đơn hàng #$oid.";
             $msgType = 'success';
         }
@@ -72,40 +76,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         $orderId   = (int)$_POST['order_id'];
         $newStatus = $_POST['new_status'] ?? '';
 
-        // Lấy trạng thái hiện tại
-        $cur = $conn->prepare("SELECT status FROM orders WHERE order_id=?");
-        $cur->execute([$orderId]);
-        $curRow = $cur->fetch();
+        try {
+            $conn->beginTransaction();
 
-        if (!$curRow) {
-            $msg = 'Không tìm thấy đơn hàng.'; $msgType = 'danger';
-        } elseif (!in_array($newStatus, $allowedTransitions[$curRow['status']] ?? [])) {
-            $msg = 'Không thể chuyển sang trạng thái này.'; $msgType = 'danger';
-        } else {
-            try {
-                $conn->beginTransaction();
+            // Khóa dòng đơn hàng trong transaction để tránh race condition hoàn kho trùng
+            $cur = $conn->prepare("SELECT trang_thai AS status FROM don_hang WHERE ma_don_hang=? FOR UPDATE");
+            $cur->execute([$orderId]);
+            $curRow = $cur->fetch();
 
-                // Nếu hủy đơn → hoàn tồn kho (chỉ khi đã qua confirmed/shipping)
-                if ($newStatus === 'cancelled' && in_array($curRow['status'], ['confirmed','shipping'])) {
-                    $details = $conn->prepare("SELECT product_id, quantity FROM order_details WHERE order_id=?");
+            if (!$curRow) {
+                $conn->rollBack();
+                $msg = 'Không tìm thấy đơn hàng.'; $msgType = 'danger';
+            } elseif (!in_array($newStatus, $allowedTransitions[$curRow['status']] ?? [], true)) {
+                $conn->rollBack();
+                $msg = 'Không thể chuyển sang trạng thái này.'; $msgType = 'danger';
+            } else {
+                // Nếu hủy đơn (từ pending/confirmed/shipping) -> hoàn tồn kho vì tồn kho đã trừ lúc đặt hàng
+                if ($newStatus === 'cancelled' && in_array($curRow['status'], ['pending', 'confirmed', 'shipping'], true)) {
+                    $details = $conn->prepare("SELECT ma_san_pham AS product_id, so_luong AS quantity FROM chi_tiet_don_hang WHERE ma_don_hang=?");
                     $details->execute([$orderId]);
-                    $restoreStmt = $conn->prepare("UPDATE products SET quantity = quantity + ? WHERE product_id=?");
+                    $restoreStmt = $conn->prepare("UPDATE san_pham SET so_luong = so_luong + ? WHERE ma_san_pham=?");
                     foreach ($details->fetchAll() as $d) {
-                        $restoreStmt->execute([$d['quantity'], $d['product_id']]);
+                        $restoreStmt->execute([(int)$d['quantity'], (int)$d['product_id']]);
                     }
                 }
 
-                $conn->prepare("UPDATE orders SET status=? WHERE order_id=?")->execute([$newStatus, $orderId]);
+                $conn->prepare("UPDATE don_hang SET trang_thai=? WHERE ma_don_hang=?")->execute([$newStatus, $orderId]);
+                require_once dirname(__DIR__) . '/includes/notification.php';
+                try {
+                    notify_order_status($conn, $orderId, (string)$curRow['status'], (string)$newStatus);
+                } catch (\Throwable $notiErr) {
+                    error_log('notify_order_status: ' . $notiErr->getMessage());
+                }
+                $oldLabel = $statusLabels[$curRow['status']] ?? $curRow['status'];
+                $newLabel = $statusLabels[$newStatus] ?? $newStatus;
+                log_activity(
+                    $conn,
+                    'status_update',
+                    'don_hang',
+                    $orderId,
+                    "Cập nhật trạng thái đơn hàng #$orderId: $oldLabel → $newLabel",
+                    ['trang_thai' => $curRow['status']],
+                    ['trang_thai' => $newStatus]
+                );
                 $conn->commit();
 
                 $msg = 'Đã cập nhật trạng thái đơn hàng #' . $orderId . '.';
                 $msgType = 'success';
                 $viewId = $orderId;
-            } catch (\Throwable $ex) {
-                $conn->rollBack();
-                error_log($ex->getMessage());
-                $msg = 'Lỗi khi cập nhật. Vui lòng thử lại.'; $msgType = 'danger';
             }
+        } catch (\Throwable $ex) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            error_log($ex->getMessage());
+            $msg = 'Lỗi khi cập nhật. Vui lòng thử lại.'; $msgType = 'danger';
         }
     }
 }
@@ -115,18 +140,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
 ══════════════════ */
 $viewOrder = null; $orderDetails = [];
 if ($viewId > 0) {
-    $s = $conn->prepare("SELECT * FROM orders WHERE order_id=?");
+    $s = $conn->prepare("SELECT ma_don_hang AS order_id, ma_nguoi_dung AS user_id, ngay_dat_hang AS order_date, tong_tien AS total_amount, trang_thai AS status, ten_nguoi_nhan AS shipping_name, so_dien_thoai_nhan AS shipping_phone, dia_chi_giao_hang AS shipping_address, ghi_chu AS note, ngay_giao_du_kien_tu AS estimated_delivery_start, ngay_giao_du_kien_den AS estimated_delivery_end, ma_van_don AS tracking_code, don_vi_van_chuyen AS shipping_provider, duong_dan_theo_doi AS tracking_url FROM don_hang WHERE ma_don_hang=?");
     $s->execute([$viewId]);
     $viewOrder = $s->fetch();
 
     if ($viewOrder) {
         $d = $conn->prepare(
-            "SELECT od.*, p.product_name,
-                    (SELECT pi.image_url FROM product_images pi WHERE pi.product_id=od.product_id AND pi.is_primary=1 LIMIT 1) AS thumb
-             FROM order_details od
-             JOIN products p ON p.product_id = od.product_id
-             WHERE od.order_id=?
-             ORDER BY od.order_detail_id"
+            "SELECT od.ma_chi_tiet_don_hang AS order_detail_id, od.ma_don_hang AS order_id, od.ma_san_pham AS product_id, od.so_luong AS quantity, od.don_gia AS price, p.ten_san_pham AS product_name,
+                    (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi WHERE pi.ma_san_pham=od.ma_san_pham AND pi.anh_chinh=1 LIMIT 1) AS thumb
+             FROM chi_tiet_don_hang od
+             JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
+             WHERE od.ma_don_hang=?
+             ORDER BY od.ma_chi_tiet_don_hang"
         );
         $d->execute([$viewId]);
         $orderDetails = $d->fetchAll();
@@ -142,11 +167,11 @@ $statusFilter = $_GET['status'] ?? '';
 $search  = trim($_GET['q'] ?? '');
 
 $where  = '1=1'; $params = [];
-if ($statusFilter !== '') { $where .= ' AND status=?'; $params[] = $statusFilter; }
-if ($search !== '') { $where .= ' AND (shipping_name LIKE ? OR shipping_phone LIKE ? OR order_id LIKE ?)';
+if ($statusFilter !== '') { $where .= ' AND trang_thai=?'; $params[] = $statusFilter; }
+if ($search !== '') { $where .= ' AND (ten_nguoi_nhan LIKE ? OR so_dien_thoai_nhan LIKE ? OR ma_don_hang LIKE ?)';
     $params[] = "%$search%"; $params[] = "%$search%"; $params[] = "%$search%"; }
 
-$countStmt = $conn->prepare("SELECT COUNT(*) FROM orders WHERE $where");
+$countStmt = $conn->prepare("SELECT COUNT(*) FROM don_hang WHERE $where");
 $countStmt->execute($params);
 $total      = (int)$countStmt->fetchColumn();
 $totalPages = max(1, (int)ceil($total / $perPage));
@@ -154,9 +179,9 @@ $page       = min($page, $totalPages);
 $offset     = ($page - 1) * $perPage;
 
 $listStmt = $conn->prepare(
-    "SELECT order_id, user_id, order_date, total_amount, status, shipping_name, shipping_phone, shipping_address
-     FROM orders WHERE $where
-     ORDER BY order_id DESC
+    "SELECT ma_don_hang AS order_id, ma_nguoi_dung AS user_id, ngay_dat_hang AS order_date, tong_tien AS total_amount, trang_thai AS status, ten_nguoi_nhan AS shipping_name, so_dien_thoai_nhan AS shipping_phone, dia_chi_giao_hang AS shipping_address
+     FROM don_hang WHERE $where
+     ORDER BY ma_don_hang DESC
      LIMIT $perPage OFFSET $offset"
 );
 $listStmt->execute($params);
@@ -174,7 +199,7 @@ $orders = $listStmt->fetchAll();
     <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
 </head>
 <body class="admin-body">
-<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý đơn hàng' : 'Đơn hàng'; include __DIR__ . '/includes/sidebar.php'; ?>
+<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý đơn hàng' : 'Đơn hàng'; include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 
 <div class="admin-container">
 
@@ -265,13 +290,6 @@ $orders = $listStmt->fetchAll();
                     <input type="text" name="tracking_code" required maxlength="100"
                            value="<?= e($viewOrder['tracking_code'] ?? '') ?>"
                            placeholder="Ví dụ: GHN88419204"
-                           style="width:100%;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;">
-                </div>
-                <div class="form-group" style="margin:0;">
-                    <label style="display:block;font-weight:600;margin-bottom:5px;">Liên kết theo dõi (tùy chọn)</label>
-                    <input type="url" name="tracking_url" maxlength="500"
-                           value="<?= e($viewOrder['tracking_url'] ?? '') ?>"
-                           placeholder="https://donhang.ghn.vn/?order_code=..."
                            style="width:100%;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;">
                 </div>
                 <button type="submit" class="btn btn-primary">Lưu thông tin vận chuyển</button>

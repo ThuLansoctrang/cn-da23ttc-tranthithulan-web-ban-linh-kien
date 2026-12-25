@@ -1,9 +1,9 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+if (!function_exists('e')) {  }
 require_roles($conn, ['admin', 'manager']);
 
 $pageHeading = 'Hỗ trợ khách hàng';
@@ -56,7 +56,7 @@ $pageHeading = 'Hỗ trợ khách hàng';
     </style>
 </head>
 <body class="admin-body">
-<?php include __DIR__ . '/includes/sidebar.php'; ?>
+<?php include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 <main class="admin-container">
     <div class="sp-wrap">
         <div class="sp-col">
@@ -74,7 +74,14 @@ $pageHeading = 'Hỗ trợ khách hàng';
                         <div id="sp-cust-name" style="font-weight:700;font-size:15px;"></div>
                         <div id="sp-cust-meta" style="font-size:12.5px;color:#64748b;"></div>
                     </div>
+                    <select id="sp-status-select" aria-label="Trạng thái hội thoại" style="height:34px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:600;background:#fff;color:#0f172a;">
+                        <option value="new">Mới gửi</option>
+                        <option value="in_progress">Đang xử lý</option>
+                        <option value="waiting_customer">Đã phản hồi</option>
+                        <option value="resolved">Đã đóng</option>
+                    </select>
                 </div>
+                <div id="sp-conv-tabs" style="display:none;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;"></div>
                 <div class="sp-msgs" id="sp-msgs"></div>
                 <form class="sp-reply" id="sp-reply-form">
                     <input type="text" id="sp-reply-input" placeholder="Nhập nội dung trả lời khách hàng..." autocomplete="off">
@@ -88,6 +95,7 @@ $pageHeading = 'Hỗ trợ khách hàng';
 <script>
 (function () {
     const api = '../support-api.php';
+    const csrfToken = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
     const STATUS_LABELS = {
         new: 'Chưa xử lý',
         in_progress: 'Đang xử lý',
@@ -95,36 +103,63 @@ $pageHeading = 'Hỗ trợ khách hàng';
         resolved: 'Đã xử lý'
     };
     let activeId = null;
+    let activeCustomerKey = null;
+    let customersCache = [];
+    let lastMsgSignature = '';
 
     function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+    function renderConvTabs() {
+        const tabs = document.getElementById('sp-conv-tabs');
+        const cust = customersCache.find(c => c.customer_key === activeCustomerKey);
+        if (!cust || !cust.requests || cust.requests.length <= 1) {
+            tabs.style.display = 'none';
+            tabs.innerHTML = '';
+            return;
+        }
+        tabs.style.display = 'flex';
+        tabs.innerHTML = cust.requests.map(r => `
+            <button type="button" data-cid="${r.conversation_id}" style="border:1px solid ${Number(r.conversation_id) === activeId ? '#2563eb' : '#cbd5e1'};background:${Number(r.conversation_id) === activeId ? '#eff6ff' : '#fff'};color:${Number(r.conversation_id) === activeId ? '#1d4ed8' : '#334155'};border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                #${r.conversation_id} · ${esc(r.topic)}
+                ${Number(r.unread_staff) > 0 ? `<span class="sp-unread">${r.unread_staff}</span>` : ''}
+            </button>
+        `).join('');
+        tabs.querySelectorAll('button').forEach(btn => {
+            btn.addEventListener('click', () => openConv(Number(btn.dataset.cid), activeCustomerKey));
+        });
+    }
 
     async function loadList() {
         const q = document.getElementById('sp-search').value.trim();
         const res = await fetch(`${api}?action=staff_list&q=${encodeURIComponent(q)}`);
         const d = await res.json();
         if (!d.ok) return;
+        customersCache = d.conversations || [];
         const el = document.getElementById('sp-list');
-        if (!d.conversations.length) {
+        if (!customersCache.length) {
             el.innerHTML = '<div style="padding:20px;text-align:center;color:#64748b;font-size:13px;">Không có yêu cầu nào.</div>';
             return;
         }
-        el.innerHTML = d.conversations.map(c => `
-            <div class="sp-item ${Number(c.conversation_id) === activeId ? 'is-active' : ''}" data-id="${c.conversation_id}">
+        el.innerHTML = customersCache.map(c => `
+            <div class="sp-item ${c.customer_key === activeCustomerKey ? 'is-active' : ''}" data-id="${c.conversation_id}" data-key="${esc(c.customer_key)}">
                 <div class="sp-item-top">
                     <span class="sp-name">${esc(c.customer_name)}</span>
                     ${Number(c.unread_staff) > 0 ? `<span class="sp-unread">${c.unread_staff}</span>` : ''}
                 </div>
                 <div class="sp-last">${esc(c.last_message || c.topic)}</div>
                 <div class="sp-meta">
-                    <span>${esc(c.last_message_at.slice(11, 16))}</span>
+                    <span>${esc((c.last_message_at || '').slice(11, 16))}</span>
+                    <span class="sp-badge in_progress">${Number(c.total_requests || 1)} yêu cầu</span>
                 </div>
             </div>
         `).join('');
-        el.querySelectorAll('.sp-item').forEach(it => it.addEventListener('click', () => openConv(Number(it.dataset.id))));
+        el.querySelectorAll('.sp-item').forEach(it => it.addEventListener('click', () => openConv(Number(it.dataset.id), it.dataset.key)));
+        renderConvTabs();
     }
 
-    async function openConv(id) {
+    async function openConv(id, customerKey) {
         activeId = id;
+        if (customerKey) activeCustomerKey = customerKey;
         const res = await fetch(`${api}?action=staff_detail&conversation_id=${id}`);
         const d = await res.json();
         if (!d.ok) return;
@@ -137,16 +172,40 @@ $pageHeading = 'Hỗ trợ khách hàng';
         if (c.assigned_name) meta += ` · Phụ trách: ${c.assigned_name}`;
         document.getElementById('sp-cust-meta').textContent = meta;
 
+        const statusSel = document.getElementById('sp-status-select');
+        if (statusSel && c.status) statusSel.value = c.status;
+
         const mBox = document.getElementById('sp-msgs');
-        mBox.innerHTML = d.messages.map(m => `
-            <div class="sp-msg ${m.sender_type}">
-                <div style="font-size:11px;font-weight:700;margin-bottom:2px;opacity:.85;">${esc(m.sender_name)}</div>
-                <div>${esc(m.message_text)}</div>
-                <div class="sp-msg-time">${esc(m.created_at)}</div>
-            </div>
-        `).join('');
-        mBox.scrollTop = mBox.scrollHeight;
+        const sig = id + ':' + (d.messages || []).length + ':' + ((d.messages && d.messages.length) ? d.messages[d.messages.length - 1].message_id : 0);
+        if (sig !== lastMsgSignature) {
+            const wasNearBottom = (mBox.scrollHeight - mBox.scrollTop - mBox.clientHeight) < 80 || lastMsgSignature === '';
+            lastMsgSignature = sig;
+            mBox.innerHTML = d.messages.map(m => `
+                <div class="sp-msg ${m.sender_type}">
+                    <div style="font-size:11px;font-weight:700;margin-bottom:2px;opacity:.85;">${esc(m.sender_name)}</div>
+                    <div>${esc(m.message_text)}</div>
+                    <div class="sp-msg-time">${esc(m.created_at)}</div>
+                </div>
+            `).join('');
+            if (wasNearBottom) {
+                mBox.scrollTop = mBox.scrollHeight;
+            }
+        }
         loadList();
+    }
+
+    const statusSelectEl = document.getElementById('sp-status-select');
+    if (statusSelectEl) {
+        statusSelectEl.addEventListener('change', async () => {
+            if (!activeId) return;
+            const fd = new FormData();
+            fd.append('action', 'staff_status');
+            fd.append('conversation_id', activeId);
+            fd.append('status', statusSelectEl.value);
+            fd.append('csrf_token', csrfToken);
+            await fetch(api, { method: 'POST', body: fd });
+            loadList();
+        });
     }
 
     document.getElementById('sp-reply-form').addEventListener('submit', async (e) => {
@@ -159,7 +218,9 @@ $pageHeading = 'Hỗ trợ khách hàng';
         fd.append('action', 'staff_reply');
         fd.append('conversation_id', activeId);
         fd.append('message', txt);
+        fd.append('csrf_token', csrfToken);
         await fetch(api, { method: 'POST', body: fd });
+        lastMsgSignature = '';
         openConv(activeId);
     });
 

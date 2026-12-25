@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/database.php';
 
 if (empty($_SESSION['user_id'])) {
@@ -65,26 +65,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $conn->beginTransaction();
 
                 if ($addressId > 0) {
-                    $ownStmt = $conn->prepare('SELECT address_id FROM addresses WHERE address_id = ? AND user_id = ?');
+                    $ownStmt = $conn->prepare('SELECT ma_dia_chi FROM dia_chi WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?');
                     $ownStmt->execute([$addressId, $userId]);
                     if (!$ownStmt->fetch()) {
                         throw new InvalidArgumentException('Bạn không có quyền chỉnh sửa địa chỉ này.');
                     }
 
                     if ($isDefault === 1) {
-                        $conn->prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+                        $conn->prepare('UPDATE dia_chi SET mac_dinh = 0 WHERE ma_nguoi_dung = ?')->execute([$userId]);
                     }
 
                     $upd = $conn->prepare(
-                        'UPDATE addresses
-                         SET recipient_name = ?, phone = ?, province = ?, district = \'\', ward = ?, address_detail = ?, address_type = ?, is_default = ?
-                         WHERE address_id = ? AND user_id = ?'
+                        'UPDATE dia_chi
+                         SET ten_nguoi_nhan = ?, so_dien_thoai = ?, tinh_thanh = ?, quan_huyen = \'\', phuong_xa = ?, dia_chi_chi_tiet = ?, loai_dia_chi = ?, mac_dinh = ?
+                         WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?'
                     );
                     $upd->execute([$recipientName, $phone, $province, $ward, $addressDetail, $addressType, $isDefault, $addressId, $userId]);
                     $msg = 'Đã cập nhật địa chỉ giao hàng.';
                     $msgType = 'success';
                 } else {
-                    $cntStmt = $conn->prepare('SELECT COUNT(*) FROM addresses WHERE user_id = ?');
+                    $cntStmt = $conn->prepare('SELECT COUNT(*) FROM dia_chi WHERE ma_nguoi_dung = ?');
                     $cntStmt->execute([$userId]);
                     $existingCount = (int)$cntStmt->fetchColumn();
                     if ($existingCount >= 3) {
@@ -95,11 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $isDefault = 1;
                     }
                     if ($isDefault === 1) {
-                        $conn->prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+                        $conn->prepare('UPDATE dia_chi SET mac_dinh = 0 WHERE ma_nguoi_dung = ?')->execute([$userId]);
                     }
 
                     $ins = $conn->prepare(
-                        'INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, address_detail, address_type, is_default)
+                        'INSERT INTO dia_chi (ma_nguoi_dung, ten_nguoi_nhan, so_dien_thoai, tinh_thanh, quan_huyen, phuong_xa, dia_chi_chi_tiet, loai_dia_chi, mac_dinh)
                          VALUES (?, ?, ?, ?, \'\', ?, ?, ?, ?)'
                     );
                     $ins->execute([$userId, $recipientName, $phone, $province, $ward, $addressDetail, $addressType, $isDefault]);
@@ -112,21 +112,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $addressId = (int)($_POST['address_id'] ?? 0);
                 $conn->beginTransaction();
 
-                $ownStmt = $conn->prepare('SELECT is_default FROM addresses WHERE address_id = ? AND user_id = ?');
+                $ownStmt = $conn->prepare('SELECT mac_dinh AS is_default FROM dia_chi WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?');
                 $ownStmt->execute([$addressId, $userId]);
                 $target = $ownStmt->fetch(PDO::FETCH_ASSOC);
                 if (!$target) {
                     throw new InvalidArgumentException('Không tìm thấy địa chỉ hoặc bạn không có quyền xóa.');
                 }
 
-                $conn->prepare('DELETE FROM addresses WHERE address_id = ? AND user_id = ?')->execute([$addressId, $userId]);
+                $conn->prepare('DELETE FROM dia_chi WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?')->execute([$addressId, $userId]);
 
                 if ((int)$target['is_default'] === 1) {
-                    $nextStmt = $conn->prepare('SELECT address_id FROM addresses WHERE user_id = ? ORDER BY address_id DESC LIMIT 1');
+                    $nextStmt = $conn->prepare('SELECT ma_dia_chi FROM dia_chi WHERE ma_nguoi_dung = ? ORDER BY ma_dia_chi DESC LIMIT 1');
                     $nextStmt->execute([$userId]);
                     $nextId = $nextStmt->fetchColumn();
                     if ($nextId) {
-                        $conn->prepare('UPDATE addresses SET is_default = 1 WHERE address_id = ? AND user_id = ?')->execute([(int)$nextId, $userId]);
+                        $conn->prepare('UPDATE dia_chi SET mac_dinh = 1 WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?')->execute([(int)$nextId, $userId]);
                     }
                 }
 
@@ -137,14 +137,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $addressId = (int)($_POST['address_id'] ?? 0);
                 $conn->beginTransaction();
 
-                $ownStmt = $conn->prepare('SELECT address_id FROM addresses WHERE address_id = ? AND user_id = ?');
+                $ownStmt = $conn->prepare('SELECT ma_dia_chi FROM dia_chi WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?');
                 $ownStmt->execute([$addressId, $userId]);
                 if (!$ownStmt->fetch()) {
                     throw new InvalidArgumentException('Bạn không có quyền thao tác trên địa chỉ này.');
                 }
 
-                $conn->prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
-                $conn->prepare('UPDATE addresses SET is_default = 1 WHERE address_id = ? AND user_id = ?')->execute([$addressId, $userId]);
+                $conn->prepare('UPDATE dia_chi SET mac_dinh = 0 WHERE ma_nguoi_dung = ?')->execute([$userId]);
+                $conn->prepare('UPDATE dia_chi SET mac_dinh = 1 WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?')->execute([$addressId, $userId]);
 
                 $conn->commit();
                 $msg = 'Đã đặt làm địa chỉ mặc định.';
@@ -167,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$addrStmt = $conn->prepare('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, address_id DESC');
+$addrStmt = $conn->prepare('SELECT ma_dia_chi AS address_id, ma_nguoi_dung AS user_id, ten_nguoi_nhan AS recipient_name, so_dien_thoai AS phone, tinh_thanh AS province, quan_huyen AS district, phuong_xa AS ward, dia_chi_chi_tiet AS address_detail, loai_dia_chi AS address_type, mac_dinh AS is_default, ngay_tao AS created_at FROM dia_chi WHERE ma_nguoi_dung = ? ORDER BY mac_dinh DESC, ma_dia_chi DESC');
 $addrStmt->execute([$userId]);
 $addresses = $addrStmt->fetchAll(PDO::FETCH_ASSOC);
 $addressCount = count($addresses);
@@ -224,12 +224,20 @@ $pageTitle = 'Địa chỉ giao hàng - Computer Store';
         .addr-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .addr-check { display: flex; align-items: center; gap: 8px; margin: 14px 0 18px; font-size: 13.5px; font-weight: 600; color: #334155; cursor: pointer; }
         .addr-check input { width: 16px; height: 16px; accent-color: #2563eb; }
-        html.dark-mode .addr-header h1, html.dark-mode .addr-name, html.dark-mode .addr-modal-head h2 { color: #f8fafc; }
-        html.dark-mode .addr-header p, html.dark-mode .addr-phone, html.dark-mode .addr-text { color: #94a3b8; }
-        html.dark-mode .addr-card, html.dark-mode .addr-modal-panel { background: #161b22; border-color: #303b49; color: #e2e8f0; }
-        html.dark-mode .addr-field label, html.dark-mode .addr-check { color: #cbd5e1; }
-        html.dark-mode .addr-field input, html.dark-mode .addr-field select { background: #0f141b; border-color: #303b49; color: #f8fafc; }
-        html.dark-mode .addr-btn, html.dark-mode .addr-modal-close { background: #1c2532; border-color: #303b49; color: #e2e8f0; }
+        html.dark-mode .addr-header h1, html.dark-mode .addr-name, html.dark-mode .addr-modal-head h2 { color: #FFFFFF; }
+        html.dark-mode .addr-header p, html.dark-mode .addr-phone, html.dark-mode .addr-text { color: #CBD5E1; }
+        html.dark-mode .addr-card, html.dark-mode .addr-modal-panel { background: #161D27; border-color: #303B49; color: #E2E8F0; }
+        html.dark-mode .addr-card.is-default { border-color: #3B82F6; }
+        html.dark-mode .addr-badge--type { background: #1E3A5F; color: #93C5FD; }
+        html.dark-mode .addr-badge--default { background: #14532D; color: #BBF7D0; }
+        html.dark-mode .addr-field label, html.dark-mode .addr-check { color: #CBD5E1; }
+        html.dark-mode .addr-field input, html.dark-mode .addr-field select { background: #0F141B; border-color: #303B49; color: #F8FAFC; }
+        html.dark-mode .addr-btn, html.dark-mode .addr-modal-close { background: #1C2532; border-color: #303B49; color: #FFFFFF; opacity: 1; }
+        html.dark-mode .addr-btn:hover, html.dark-mode .addr-modal-close:hover { background: #2A3647; border-color: #60A5FA; color: #FFFFFF; }
+        html.dark-mode .addr-btn--primary { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+        html.dark-mode .addr-btn--primary:hover { background: #1D4ED8; border-color: #1D4ED8; color: #FFFFFF; }
+        html.dark-mode .addr-btn--danger { background: #1C2532; border-color: #7F1D1D; color: #FCA5A5; }
+        html.dark-mode .addr-btn--danger:hover { background: #B91C1C; border-color: #DC2626; color: #FFFFFF; }
         @media (max-width: 640px) { .addr-grid-2 { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -516,3 +524,4 @@ $pageTitle = 'Địa chỉ giao hàng - Computer Store';
 <?php include __DIR__ . '/includes/footer.php'; ?>
 </body>
 </html>
+

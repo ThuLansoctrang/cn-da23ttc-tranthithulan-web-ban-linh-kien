@@ -14,9 +14,9 @@ $_compareCount = isset($_SESSION['compare_product_ids']) && is_array($_SESSION['
 if (!empty($_SESSION['user_id']) && isset($conn)) {
     try {
         $__s = $conn->prepare(
-            "SELECT COALESCE(SUM(ci.quantity),0)
-             FROM carts c JOIN cart_items ci ON ci.cart_id=c.cart_id
-             WHERE c.user_id=? AND c.status='active'"
+            "SELECT COALESCE(SUM(ci.so_luong),0)
+             FROM gio_hang c JOIN chi_tiet_gio_hang ci ON ci.ma_gio_hang=c.ma_gio_hang
+             WHERE c.ma_nguoi_dung=? AND c.trang_thai='active'"
         );
         $__s->execute([$_SESSION['user_id']]);
         $_cartCount = (int)$__s->fetchColumn();
@@ -28,7 +28,7 @@ $_allCats = [];
 if (isset($conn)) {
     try {
         $_allCats = $conn->query(
-            "SELECT category_id, category_name FROM categories WHERE status='active' ORDER BY category_name ASC"
+            "SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai='active' ORDER BY ten_danh_muc ASC"
         )->fetchAll(PDO::FETCH_ASSOC);
     } catch (\Throwable $e) {}
 }
@@ -71,37 +71,6 @@ $_megaCols = [
             ['label'=>'Các loại dây cáp',     'kw'=>'day cap'],
             ['label'=>'Box SSD - HDD',        'kw'=>'box ssd'],
             ['label'=>'Thiết bị mạng',        'kw'=>'thiet bi mang'],
-        ],
-    ],
-    [
-        'title' => 'MÀN HÌNH',
-        'color' => '#059669',
-        'icon'  => '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
-        'items' => [
-            ['label'=>'Màn hình máy tính', 'kw'=>'man hinh'],
-        ],
-        'sub_sections' => [
-            [
-                'title' => 'PHẦN MỀM',
-                'color' => '#d97706',
-                'items' => [
-                    ['label'=>'Phần mềm bản quyền', 'kw'=>'phan mem'],
-                ],
-            ],
-            [
-                'title' => 'MÁY IN CÁC LOẠI',
-                'color' => '#dc2626',
-                'items' => [
-                    ['label'=>'Máy in các loại', 'kw'=>'may in'],
-                ],
-            ],
-            [
-                'title' => 'LAPTOP',
-                'color' => '#7c3aed',
-                'items' => [
-                    ['label'=>'Laptop', 'kw'=>'laptop'],
-                ],
-            ],
         ],
     ],
 ];
@@ -251,6 +220,8 @@ function _catUrl(string $baseUrl, array $cats, string $kw): string {
             </a>
         <?php endif; ?>
 
+        <?php include __DIR__ . '/notification-bell.php'; ?>
+
         <!-- ⑦ GIỎ HÀNG -->
         <a href="<?= $baseUrl ?>cart.php" class="nh-cart-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -338,6 +309,52 @@ function _catUrl(string $baseUrl, array $cats, string $kw): string {
 </nav>
 
 <!-- MEGA PANEL – đặt ngoài header để tránh bị ảnh hưởng bởi transform/filter của ancestor -->
+<style>
+.nh-mega-cols {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 28px !important;
+    width: 100% !important;
+}
+.nh-mega-col {
+    min-width: 0;
+}
+.nh-mega-items-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 14px;
+    margin-top: 8px;
+}
+.nh-mega-item {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px !important;
+    border-radius: 8px;
+    transition: background .15s ease, transform .15s ease, color .15s ease;
+    cursor: pointer;
+}
+.nh-mega-item:hover {
+    background: #eff6ff;
+    color: #1d4ed8;
+    transform: translateX(3px);
+}
+html.dark-mode .nh-mega-item:hover {
+    background: rgba(59, 130, 246, .16);
+    color: #93c5fd;
+}
+@media (max-width: 900px) {
+    .nh-mega-cols {
+        grid-template-columns: 1fr !important;
+        gap: 20px !important;
+    }
+}
+@media (max-width: 600px) {
+    .nh-mega-items-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
 <div class="nh-mega" id="nh-mega" role="dialog" aria-label="Danh mục sản phẩm" aria-hidden="true">
     <div class="nh-mega-body">
         <div class="nh-mega-cols">
@@ -352,12 +369,12 @@ function _catUrl(string $baseUrl, array $cats, string $kw): string {
                     <?= $_megaCols[0]['title'] ?>
                 </div>
                 <div class="nh-col-divider"></div>
-                <?php foreach ($_megaCols[0]['items'] as $item): ?>
+                <div class="nh-mega-items-grid"><?php foreach ($_megaCols[0]['items'] as $item): ?>
                     <a href="<?= _catUrl($baseUrl, $_allCats, $item['kw']) ?>" class="nh-mega-item">
                         <span class="nh-item-arrow">›</span>
                         <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
                     </a>
-                <?php endforeach; ?>
+                <?php endforeach; ?></div>
             </div>
 
             <!-- Cột 2: Phụ kiện máy tính -->
@@ -370,58 +387,16 @@ function _catUrl(string $baseUrl, array $cats, string $kw): string {
                     <?= $_megaCols[1]['title'] ?>
                 </div>
                 <div class="nh-col-divider"></div>
-                <?php foreach ($_megaCols[1]['items'] as $item): ?>
+                <div class="nh-mega-items-grid"><?php foreach ($_megaCols[1]['items'] as $item): ?>
                     <a href="<?= _catUrl($baseUrl, $_allCats, $item['kw']) ?>" class="nh-mega-item">
                         <span class="nh-item-arrow">›</span>
                         <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
                     </a>
-                <?php endforeach; ?>
-            </div>
-
-            <!-- Cột 3: Màn hình + sub sections -->
-            <div class="nh-mega-col">
-                <div class="nh-col-title" style="color:<?= $_megaCols[2]['color'] ?>">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                        <?= $_megaCols[2]['icon'] ?>
-                    </svg>
-                    <?= $_megaCols[2]['title'] ?>
-                </div>
-                <div class="nh-col-divider"></div>
-                <?php foreach ($_megaCols[2]['items'] as $item): ?>
-                    <a href="<?= _catUrl($baseUrl, $_allCats, $item['kw']) ?>" class="nh-mega-item">
-                        <span class="nh-item-arrow">›</span>
-                        <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
-                    </a>
-                <?php endforeach; ?>
-                <?php foreach ($_megaCols[2]['sub_sections'] as $sub): ?>
-                    <div class="nh-col-title nh-col-title--sub" style="color:<?= $sub['color'] ?>">
-                        <?= $sub['title'] ?>
-                    </div>
-                    <div class="nh-col-divider"></div>
-                    <?php foreach ($sub['items'] as $item): ?>
-                        <a href="<?= _catUrl($baseUrl, $_allCats, $item['kw']) ?>" class="nh-mega-item">
-                            <span class="nh-item-arrow">›</span>
-                            <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
-                        </a>
-                    <?php endforeach; ?>
-                <?php endforeach; ?>
+                <?php endforeach; ?></div>
             </div>
 
         </div><!-- /nh-mega-cols -->
     </div><!-- /nh-mega-body -->
-
-    <div class="nh-mega-footer">
-        <span>Không tìm thấy danh mục cần tìm? Yêu cầu tư vấn cấu hình theo nhu cầu riêng.</span>
-        <a href="<?= $baseUrl ?>products.php" class="nh-mega-footer-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
-            </svg>
-            Xây dựng theo nhu cầu
-        </a>
-    </div>
 </div><!-- /nh-mega -->
 
 <?php
@@ -741,6 +716,9 @@ $isProductsPage = in_array($currentPage, ['products.php', 'product-detail.php'],
         var action = form.querySelector('input[name="action"]');
         if (!action || action.value !== 'add') return;
 
+        if (form.hasAttribute('data-buy-now')) {
+            return;
+        }
         var submitter = event.submitter;
         if (form.id === 'dp-cart-form'
             && (!submitter || submitter.classList.contains('dp-btn-buy'))) {

@@ -70,26 +70,26 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
     $perPage = 10;
 
     if ($group === 'overview') {
-        $prodCount = (int)$conn->query("SELECT COUNT(*) FROM products WHERE status = 'active'")->fetchColumn();
-        $lowStockCount = (int)$conn->query("SELECT COUNT(*) FROM products WHERE status = 'active' AND quantity > 0 AND quantity <= 5")->fetchColumn();
+        $prodCount = (int)$conn->query("SELECT COUNT(*) FROM san_pham WHERE trang_thai = 'active'")->fetchColumn();
+        $lowStockCount = (int)$conn->query("SELECT COUNT(*) FROM san_pham WHERE trang_thai = 'active' AND so_luong > 0 AND so_luong <= 5")->fetchColumn();
 
         $stmt = $conn->prepare("
             SELECT
                 COUNT(*) AS total_orders,
-                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_orders
-            FROM orders
-            WHERE order_date BETWEEN :f AND :t
+                SUM(CASE WHEN trang_thai = 'pending' THEN 1 ELSE 0 END) AS pending_orders
+            FROM don_hang
+            WHERE ngay_dat_hang BETWEEN :f AND :t
         ");
         $stmt->execute([':f' => $fromDt, ':t' => $toDt]);
         $kpi = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($sub === 'low_stock') {
             $q = $conn->query("
-                SELECT p.product_name, COALESCE(c.category_name, 'Khác') AS cat, p.quantity
-                FROM products p
-                LEFT JOIN categories c ON p.category_id = c.category_id
-                WHERE p.status = 'active' AND p.quantity <= 5
-                ORDER BY p.quantity ASC LIMIT 10
+                SELECT p.ten_san_pham AS product_name, COALESCE(c.ten_danh_muc, 'Khác') AS cat, p.so_luong AS quantity
+                FROM san_pham p
+                LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+                WHERE p.trang_thai = 'active' AND p.so_luong <= 5
+                ORDER BY p.so_luong ASC LIMIT 10
             ");
             $headers = ['Sản phẩm', 'Danh mục', 'Tồn kho', 'Cảnh báo'];
             $rows = array_map(fn($r) => [
@@ -100,13 +100,13 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             ], $q->fetchAll(PDO::FETCH_ASSOC));
         } elseif ($sub === 'best_selling') {
             $q = $conn->prepare("
-                SELECT p.product_name, COALESCE(c.category_name, 'Khác') AS cat, SUM(od.quantity) AS sold, p.quantity AS stock
-                FROM order_details od
-                INNER JOIN orders o ON od.order_id = o.order_id
-                INNER JOIN products p ON od.product_id = p.product_id
-                LEFT JOIN categories c ON p.category_id = c.category_id
-                WHERE o.status = 'completed' AND o.order_date BETWEEN :f AND :t
-                GROUP BY p.product_id, p.product_name, c.category_name, p.quantity
+                SELECT p.ten_san_pham AS product_name, COALESCE(c.ten_danh_muc, 'Khác') AS cat, SUM(od.so_luong) AS sold, p.so_luong AS stock
+                FROM chi_tiet_don_hang od
+                INNER JOIN don_hang o ON od.ma_don_hang = o.ma_don_hang
+                INNER JOIN san_pham p ON od.ma_san_pham = p.ma_san_pham
+                LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+                WHERE o.trang_thai = 'completed' AND o.ngay_dat_hang BETWEEN :f AND :t
+                GROUP BY p.ma_san_pham, p.ten_san_pham, c.ten_danh_muc, p.so_luong
                 ORDER BY sold DESC LIMIT 10
             ");
             $q->execute([':f' => $fromDt, ':t' => $toDt]);
@@ -114,11 +114,11 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             $rows = array_map(fn($r) => [$r['product_name'], $r['cat'], (int)$r['sold'], (int)$r['stock']], $q->fetchAll(PDO::FETCH_ASSOC));
         } else {
             $q = $conn->prepare("
-                SELECT o.order_id, o.order_date, COALESCE(u.full_name, o.shipping_name) AS customer, o.total_amount, o.status
-                FROM orders o
-                LEFT JOIN users u ON o.user_id = u.user_id
-                WHERE o.order_date BETWEEN :f AND :t
-                ORDER BY o.order_date DESC LIMIT 10
+                SELECT o.ma_don_hang AS order_id, o.ngay_dat_hang AS order_date, COALESCE(u.ho_ten, o.ten_nguoi_nhan) AS customer, o.tong_tien AS total_amount, o.trang_thai AS status
+                FROM don_hang o
+                LEFT JOIN nguoi_dung u ON o.ma_nguoi_dung = u.ma_nguoi_dung
+                WHERE o.ngay_dat_hang BETWEEN :f AND :t
+                ORDER BY o.ngay_dat_hang DESC LIMIT 10
             ");
             $q->execute([':f' => $fromDt, ':t' => $toDt]);
             $headers = ['Mã đơn', 'Ngày đặt', 'Khách hàng', 'Tổng tiền', 'Trạng thái'];
@@ -148,10 +148,10 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
     if ($group === 'revenue') {
         $stmt = $conn->prepare("
             SELECT
-                COALESCE(SUM(CASE WHEN status = 'completed' THEN total_amount ELSE 0 END), 0) AS revenue,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_orders
-            FROM orders
-            WHERE order_date BETWEEN :f AND :t
+                COALESCE(SUM(CASE WHEN trang_thai = 'completed' THEN tong_tien ELSE 0 END), 0) AS revenue,
+                SUM(CASE WHEN trang_thai = 'completed' THEN 1 ELSE 0 END) AS completed_orders
+            FROM don_hang
+            WHERE ngay_dat_hang BETWEEN :f AND :t
         ");
         $stmt->execute([':f' => $fromDt, ':t' => $toDt]);
         $kpi = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -171,10 +171,10 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
         if ($sub === 'monthly') {
             $yr = (int)date('Y', strtotime($range['from']));
             $q = $conn->prepare("
-                SELECT MONTH(order_date) AS m, COUNT(*) AS orders, COALESCE(SUM(total_amount),0) AS revenue
-                FROM orders
-                WHERE status = 'completed' AND YEAR(order_date) = :y
-                GROUP BY MONTH(order_date) ORDER BY m ASC
+                SELECT MONTH(ngay_dat_hang) AS m, COUNT(*) AS orders, COALESCE(SUM(tong_tien),0) AS revenue
+                FROM don_hang
+                WHERE trang_thai = 'completed' AND YEAR(ngay_dat_hang) = :y
+                GROUP BY MONTH(ngay_dat_hang) ORDER BY m ASC
             ");
             $q->execute([':y' => $yr]);
             $map = [];
@@ -189,9 +189,9 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             }
         } elseif ($sub === 'yearly') {
             $q = $conn->query("
-                SELECT YEAR(order_date) AS y, COUNT(*) AS orders, COALESCE(SUM(total_amount),0) AS revenue
-                FROM orders WHERE status = 'completed'
-                GROUP BY YEAR(order_date) ORDER BY y ASC
+                SELECT YEAR(ngay_dat_hang) AS y, COUNT(*) AS orders, COALESCE(SUM(tong_tien),0) AS revenue
+                FROM don_hang WHERE trang_thai = 'completed'
+                GROUP BY YEAR(ngay_dat_hang) ORDER BY y ASC
             ");
             $headers = ['Năm', 'Đơn hoàn thành', 'Doanh thu'];
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -201,13 +201,13 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             }
         } elseif ($sub === 'by_category') {
             $q = $conn->prepare("
-                SELECT COALESCE(c.category_name, 'Khác') AS cat, SUM(od.quantity) AS qty, COALESCE(SUM(od.quantity * od.price),0) AS revenue
-                FROM order_details od
-                INNER JOIN orders o ON od.order_id = o.order_id
-                INNER JOIN products p ON od.product_id = p.product_id
-                LEFT JOIN categories c ON p.category_id = c.category_id
-                WHERE o.status = 'completed' AND o.order_date BETWEEN :f AND :t
-                GROUP BY c.category_id, c.category_name
+                SELECT COALESCE(c.ten_danh_muc, 'Khác') AS cat, SUM(od.so_luong) AS qty, COALESCE(SUM(od.so_luong * od.don_gia),0) AS revenue
+                FROM chi_tiet_don_hang od
+                INNER JOIN don_hang o ON od.ma_don_hang = o.ma_don_hang
+                INNER JOIN san_pham p ON od.ma_san_pham = p.ma_san_pham
+                LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+                WHERE o.trang_thai = 'completed' AND o.ngay_dat_hang BETWEEN :f AND :t
+                GROUP BY c.ma_danh_muc, c.ten_danh_muc
                 ORDER BY revenue DESC
             ");
             $q->execute([':f' => $fromDt, ':t' => $toDt]);
@@ -219,12 +219,12 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             }
         } elseif ($sub === 'by_product') {
             $q = $conn->prepare("
-                SELECT p.product_name, SUM(od.quantity) AS qty, COALESCE(SUM(od.quantity * od.price),0) AS revenue
-                FROM order_details od
-                INNER JOIN orders o ON od.order_id = o.order_id
-                INNER JOIN products p ON od.product_id = p.product_id
-                WHERE o.status = 'completed' AND o.order_date BETWEEN :f AND :t
-                GROUP BY p.product_id, p.product_name
+                SELECT p.ten_san_pham AS product_name, SUM(od.so_luong) AS qty, COALESCE(SUM(od.so_luong * od.don_gia),0) AS revenue
+                FROM chi_tiet_don_hang od
+                INNER JOIN don_hang o ON od.ma_don_hang = o.ma_don_hang
+                INNER JOIN san_pham p ON od.ma_san_pham = p.ma_san_pham
+                WHERE o.trang_thai = 'completed' AND o.ngay_dat_hang BETWEEN :f AND :t
+                GROUP BY p.ma_san_pham, p.ten_san_pham
                 ORDER BY revenue DESC LIMIT 20
             ");
             $q->execute([':f' => $fromDt, ':t' => $toDt]);
@@ -236,10 +236,10 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
             }
         } else {
             $q = $conn->prepare("
-                SELECT DATE(order_date) AS d, COUNT(*) AS orders, COALESCE(SUM(total_amount),0) AS revenue
-                FROM orders
-                WHERE status = 'completed' AND order_date BETWEEN :f AND :t
-                GROUP BY DATE(order_date) ORDER BY d ASC
+                SELECT DATE(ngay_dat_hang) AS d, COUNT(*) AS orders, COALESCE(SUM(tong_tien),0) AS revenue
+                FROM don_hang
+                WHERE trang_thai = 'completed' AND ngay_dat_hang BETWEEN :f AND :t
+                GROUP BY DATE(ngay_dat_hang) ORDER BY d ASC
             ");
             $q->execute([':f' => $fromDt, ':t' => $toDt]);
             $headers = ['Ngày', 'Đơn hoàn thành', 'Doanh thu'];
@@ -261,21 +261,21 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
 
     if ($group === 'products') {
         $catFilter = (int)($opts['category_id'] ?? 0);
-        $catWhere = $catFilter > 0 ? " AND p.category_id = :cid " : "";
+        $catWhere = $catFilter > 0 ? " AND p.ma_danh_muc = :cid " : "";
         $params = [':f' => $fromDt, ':t' => $toDt];
         if ($catFilter > 0) $params[':cid'] = $catFilter;
 
         $sql = "
-            SELECT p.product_id, p.product_name, p.quantity AS stock,
-                   COALESCE(c.category_name, 'Khác') AS category_name,
-                   COALESCE(SUM(CASE WHEN o.status = 'completed' AND o.order_date BETWEEN :f AND :t THEN od.quantity ELSE 0 END), 0) AS sold_qty,
-                   COALESCE(SUM(CASE WHEN o.status = 'completed' AND o.order_date BETWEEN :f AND :t THEN od.quantity * od.price ELSE 0 END), 0) AS revenue
-            FROM products p
-            LEFT JOIN categories c ON p.category_id = c.category_id
-            LEFT JOIN order_details od ON p.product_id = od.product_id
-            LEFT JOIN orders o ON od.order_id = o.order_id
-            WHERE p.status = 'active' $catWhere
-            GROUP BY p.product_id, p.product_name, p.quantity, c.category_name
+            SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.so_luong AS stock,
+                   COALESCE(c.ten_danh_muc, 'Khác') AS category_name,
+                   COALESCE(SUM(CASE WHEN o.trang_thai = 'completed' AND o.ngay_dat_hang BETWEEN :f AND :t THEN od.so_luong ELSE 0 END), 0) AS sold_qty,
+                   COALESCE(SUM(CASE WHEN o.trang_thai = 'completed' AND o.ngay_dat_hang BETWEEN :f AND :t THEN od.so_luong * od.don_gia ELSE 0 END), 0) AS revenue
+            FROM san_pham p
+            LEFT JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+            LEFT JOIN chi_tiet_don_hang od ON p.ma_san_pham = od.ma_san_pham
+            LEFT JOIN don_hang o ON od.ma_don_hang = o.ma_don_hang
+            WHERE p.trang_thai = 'active' $catWhere
+            GROUP BY p.ma_san_pham, p.ten_san_pham, p.so_luong, c.ten_danh_muc
         ";
         $stmt = $conn->prepare($sql);
         $stmt->execute($params);
@@ -320,15 +320,15 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
     if ($group === 'users') {
         $limit = (int)($opts['limit'] ?? 10);
         $sql = "
-            SELECT u.user_id, u.full_name, u.email,
-                   COUNT(DISTINCT o.order_id) AS total_orders,
-                   COALESCE(SUM(CASE WHEN o.status = 'completed' THEN o.total_amount ELSE 0 END), 0) AS total_spent,
-                   SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders,
-                   MAX(o.order_date) AS last_order_date
-            FROM users u
-            LEFT JOIN orders o ON u.user_id = o.user_id AND o.order_date BETWEEN :f AND :t
-            WHERE u.role = 'customer'
-            GROUP BY u.user_id, u.full_name, u.email
+            SELECT u.ma_nguoi_dung AS user_id, u.ho_ten AS full_name, u.email,
+                   COUNT(DISTINCT o.ma_don_hang) AS total_orders,
+                   COALESCE(SUM(CASE WHEN o.trang_thai = 'completed' THEN o.tong_tien ELSE 0 END), 0) AS total_spent,
+                   SUM(CASE WHEN o.trang_thai = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_orders,
+                   MAX(o.ngay_dat_hang) AS last_order_date
+            FROM nguoi_dung u
+            LEFT JOIN don_hang o ON u.ma_nguoi_dung = o.ma_nguoi_dung AND o.ngay_dat_hang BETWEEN :f AND :t
+            WHERE u.vai_tro = 'customer'
+            GROUP BY u.ma_nguoi_dung, u.ho_ten, u.email
         ";
         $stmt = $conn->prepare($sql);
         $stmt->execute([':f' => $fromDt, ':t' => $toDt]);
@@ -373,25 +373,25 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
 
     if ($group === 'orders') {
         $statusFilter = $opts['status'] ?? '';
-        $where = ["o.order_date BETWEEN :f AND :t"];
+        $where = ["o.ngay_dat_hang BETWEEN :f AND :t"];
         $params = [':f' => $fromDt, ':t' => $toDt];
         if ($sub === 'pending') $statusFilter = 'pending';
         elseif ($sub === 'completed') $statusFilter = 'completed';
         elseif ($sub === 'cancelled') $statusFilter = 'cancelled';
         if ($statusFilter !== '') {
-            $where[] = "o.status = :st";
+            $where[] = "o.trang_thai = :st";
             $params[':st'] = $statusFilter;
         }
 
         $q = $conn->prepare("
-            SELECT o.order_id, o.order_date, o.total_amount, o.status,
-                   COALESCE(u.full_name, o.shipping_name) AS customer_name,
-                   COALESCE(p.payment_method, 'cod') AS payment_method
-            FROM orders o
-            LEFT JOIN users u ON o.user_id = u.user_id
-            LEFT JOIN payments p ON o.order_id = p.order_id
+            SELECT o.ma_don_hang AS order_id, o.ngay_dat_hang AS order_date, o.tong_tien AS total_amount, o.trang_thai AS status,
+                   COALESCE(u.ho_ten, o.ten_nguoi_nhan) AS customer_name,
+                   COALESCE(p.phuong_thuc_thanh_toan, 'cod') AS payment_method
+            FROM don_hang o
+            LEFT JOIN nguoi_dung u ON o.ma_nguoi_dung = u.ma_nguoi_dung
+            LEFT JOIN thanh_toan p ON o.ma_don_hang = p.ma_don_hang
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY o.order_date DESC
+            ORDER BY o.ngay_dat_hang DESC
         ");
         $q->execute($params);
         $all = $q->fetchAll(PDO::FETCH_ASSOC);
@@ -423,27 +423,27 @@ function cs_stats_query(PDO $conn, string $group, string $sub, array $opts): arr
     if ($group === 'payments') {
         $extraWhere = '';
         if ($sub === 'cod') {
-            $extraWhere = " AND payment_method = 'cod' ";
+            $extraWhere = " AND phuong_thuc_thanh_toan = 'cod' ";
         } elseif ($sub === 'bank_qr') {
-            $extraWhere = " AND payment_method = 'bank_qr' ";
+            $extraWhere = " AND phuong_thuc_thanh_toan = 'bank_qr' ";
         } elseif ($sub === 'paid') {
-            $extraWhere = " AND payment_status = 'paid' ";
+            $extraWhere = " AND trang_thai_thanh_toan = 'paid' ";
         } elseif ($sub === 'pending') {
-            $extraWhere = " AND payment_status = 'pending' ";
+            $extraWhere = " AND trang_thai_thanh_toan = 'pending' ";
         } elseif ($sub === 'expired_qr') {
-            $extraWhere = " AND payment_status = 'pending' AND expires_at IS NOT NULL AND expires_at < NOW() ";
+            $extraWhere = " AND trang_thai_thanh_toan = 'pending' AND ngay_het_han IS NOT NULL AND ngay_het_han < NOW() ";
         }
         $q = $conn->prepare("
-            SELECT payment_method,
+            SELECT phuong_thuc_thanh_toan AS payment_method,
                    COUNT(*) AS total_tx,
-                   COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount ELSE 0 END), 0) AS paid_amount,
-                   SUM(CASE WHEN payment_status = 'paid' THEN 1 ELSE 0 END) AS paid_cnt,
-                   SUM(CASE WHEN payment_status = 'pending' THEN 1 ELSE 0 END) AS pending_cnt,
-                   SUM(CASE WHEN payment_status = 'failed' THEN 1 ELSE 0 END) AS failed_cnt,
-                   SUM(CASE WHEN payment_status = 'pending' AND expires_at IS NOT NULL AND expires_at < NOW() THEN 1 ELSE 0 END) AS expired_cnt
-            FROM payments
-            WHERE created_at BETWEEN :f AND :t $extraWhere
-            GROUP BY payment_method
+                   COALESCE(SUM(CASE WHEN trang_thai_thanh_toan = 'paid' THEN so_tien ELSE 0 END), 0) AS paid_amount,
+                   SUM(CASE WHEN trang_thai_thanh_toan = 'paid' THEN 1 ELSE 0 END) AS paid_cnt,
+                   SUM(CASE WHEN trang_thai_thanh_toan = 'pending' THEN 1 ELSE 0 END) AS pending_cnt,
+                   SUM(CASE WHEN trang_thai_thanh_toan = 'failed' THEN 1 ELSE 0 END) AS failed_cnt,
+                   SUM(CASE WHEN trang_thai_thanh_toan = 'pending' AND ngay_het_han IS NOT NULL AND ngay_het_han < NOW() THEN 1 ELSE 0 END) AS expired_cnt
+            FROM thanh_toan
+            WHERE ngay_tao BETWEEN :f AND :t $extraWhere
+            GROUP BY phuong_thuc_thanh_toan
         ");
         $q->execute([':f' => $fromDt, ':t' => $toDt]);
         $all = $q->fetchAll(PDO::FETCH_ASSOC);

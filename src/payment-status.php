@@ -18,12 +18,12 @@ if ($orderId === false || $orderId <= 0) {
 }
 
 $stmt = $conn->prepare(
-    "SELECT o.order_id, o.status AS order_status,
-            p.payment_status, p.paid_at, p.expires_at
-     FROM orders o
-     LEFT JOIN payments p ON p.order_id = o.order_id
-     WHERE o.order_id = ? AND o.user_id = ?
-     ORDER BY p.payment_id DESC
+    "SELECT o.ma_don_hang AS order_id, o.trang_thai AS order_status,
+            p.trang_thai_thanh_toan AS payment_status, p.ngay_thanh_toan AS paid_at, p.ngay_het_han AS expires_at
+     FROM don_hang o
+     LEFT JOIN thanh_toan p ON p.ma_don_hang = o.ma_don_hang
+     WHERE o.ma_don_hang = ? AND o.ma_nguoi_dung = ?
+     ORDER BY p.ma_thanh_toan DESC
      LIMIT 1"
 );
 $stmt->execute([$orderId, (int)$_SESSION['user_id']]);

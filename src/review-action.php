@@ -68,12 +68,12 @@ if (mb_strlen($comment, 'UTF-8') > 1000) {
 
 try {
     $purchase = $conn->prepare(
-        "SELECT od.order_detail_id
-         FROM order_details od
-         INNER JOIN orders o ON o.order_id = od.order_id
-         WHERE od.order_detail_id = ?
-           AND o.user_id = ?
-           AND o.status = 'completed'
+        "SELECT od.ma_chi_tiet_don_hang
+         FROM chi_tiet_don_hang od
+         INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+         WHERE od.ma_chi_tiet_don_hang = ?
+           AND o.ma_nguoi_dung = ?
+           AND o.trang_thai = 'completed'
          LIMIT 1"
     );
     $purchase->execute([(int)$orderDetailId, (int)$_SESSION['user_id']]);
@@ -86,7 +86,7 @@ try {
     }
 
     $insert = $conn->prepare(
-        "INSERT INTO product_reviews (order_detail_id, rating, comment, status)
+        "INSERT INTO danh_gia_san_pham (ma_chi_tiet_don_hang, so_sao, binh_luan, trang_thai)
          VALUES (?, ?, ?, 'visible')"
     );
     $insert->execute([(int)$orderDetailId, (int)$rating, $comment]);

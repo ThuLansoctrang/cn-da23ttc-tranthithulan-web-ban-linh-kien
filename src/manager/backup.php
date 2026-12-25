@@ -1,10 +1,10 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
-require_once __DIR__ . '/includes/backup_service.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/manager/includes/backup_service.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+if (!function_exists('e')) {  }
 require_roles($conn, ['admin', 'manager']);
 
 $role = (string)($_SESSION['role'] ?? 'manager');
@@ -126,7 +126,7 @@ $pageHeading = 'Sao lưu dữ liệu';
     </style>
 </head>
 <body class="admin-body">
-<?php include __DIR__ . '/../admin/includes/sidebar.php'; ?>
+<?php include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 <main class="admin-container">
     <?php if ($flashSuccess !== ''): ?>
         <div class="bk-alert ok"><?= e($flashSuccess) ?></div>

@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/config/database.php';
-$paymentConfig = require __DIR__ . '/config/payment.php';
+require_once dirname(__DIR__) . '/config/database.php';
+$paymentConfig = require dirname(__DIR__) . '/config/payment.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -58,8 +58,8 @@ if ($provider === 'sepay') {
 try {
     $conn->beginTransaction();
 
-    // Idempotency: check if transaction_code already processed
-    $dupStmt = $conn->prepare('SELECT payment_id FROM payments WHERE transaction_code = ? LIMIT 1');
+    // Idempotency: check if ma_giao_dich already processed
+    $dupStmt = $conn->prepare('SELECT ma_thanh_toan FROM thanh_toan WHERE ma_giao_dich = ? LIMIT 1');
     $dupStmt->execute([$txCode]);
     if ($dupStmt->fetch()) {
         $conn->commit();
@@ -68,10 +68,12 @@ try {
     }
 
     $payStmt = $conn->prepare(
-        'SELECT payment_id, amount, payment_status, expires_at
-         FROM payments
-         WHERE order_id = ? AND payment_method = ?
-         ORDER BY payment_id DESC
+        'SELECT p.ma_thanh_toan AS payment_id, p.so_tien AS amount, p.trang_thai_thanh_toan AS payment_status, p.ngay_het_han AS expires_at,
+                o.trang_thai AS order_status
+         FROM thanh_toan p
+         INNER JOIN don_hang o ON o.ma_don_hang = p.ma_don_hang
+         WHERE p.ma_don_hang = ? AND p.phuong_thuc_thanh_toan = ?
+         ORDER BY p.ma_thanh_toan DESC
          LIMIT 1
          FOR UPDATE'
     );
@@ -82,6 +84,20 @@ try {
         $conn->rollBack();
         http_response_code(404);
         echo json_encode(['success' => false, 'message' => 'Payment record not found']);
+        exit;
+    }
+
+    if (in_array($payment['order_status'], ['cancelled', 'failed'], true)) {
+        $conn->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'message' => 'Order is cancelled or failed']);
+        exit;
+    }
+
+    if (!empty($payment['expires_at']) && strtotime((string)$payment['expires_at']) < time()) {
+        $conn->rollBack();
+        http_response_code(410);
+        echo json_encode(['success' => false, 'message' => 'Payment session expired']);
         exit;
     }
 
@@ -99,9 +115,9 @@ try {
     }
 
     $upd = $conn->prepare(
-        "UPDATE payments
-         SET payment_status = 'paid', transaction_code = ?, paid_at = NOW(), provider_payload = ?
-         WHERE payment_id = ?"
+        "UPDATE thanh_toan
+         SET trang_thai_thanh_toan = 'paid', ma_giao_dich = ?, ngay_thanh_toan = NOW(), du_lieu_phan_hoi = ?
+         WHERE ma_thanh_toan = ?"
     );
     $upd->execute([$txCode, $rawBody, (int)$payment['payment_id']]);
 

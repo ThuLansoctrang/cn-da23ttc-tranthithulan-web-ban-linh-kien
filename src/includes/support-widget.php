@@ -46,50 +46,74 @@ $swOnline = ($swHour >= 8 && $swHour < 22);
 html.dark-mode .cs-sw-pop { background: #161b22; border-color: #303b49; color: #f1f5f9; }
 </style>
 
-<button type="button" class="cs-sw-btn" id="cs-sw-toggle" aria-label="Hỗ trợ khách hàng">
+<a href="<?= e($swBase) ?>support-center.php" class="cs-sw-btn" id="cs-sw-toggle" aria-label="Hỗ trợ khách hàng" title="Trung tâm hỗ trợ khách hàng">
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M12 3C6.477 3 2 6.805 2 11.5c0 2.13.924 4.08 2.45 5.57-.26 1.29-.89 2.45-1.65 3.31-.21.24-.04.62.28.6 1.66-.1 3.39-.63 4.67-1.48 1.31.32 2.74.5 4.25.5 5.523 0 10-3.805 10-8.5S17.523 3 12 3Z" fill="#fff"/>
         <circle cx="8.5" cy="11.5" r="1.35" fill="#2563eb"/>
         <circle cx="12" cy="11.5" r="1.35" fill="#2563eb"/>
         <circle cx="15.5" cy="11.5" r="1.35" fill="#2563eb"/>
     </svg>
-    <span class="cs-sw-online-dot"></span>
     <span class="cs-sw-badge" id="cs-sw-badge">0</span>
-</button>
-
-<div class="cs-sw-pop" id="cs-sw-box" role="dialog" aria-label="Hỗ trợ khách hàng">
-    <div class="cs-sw-head">
-        <div>
-            <div style="font-weight:700;font-size:14.5px;">Hỗ trợ khách hàng</div>
-            <div style="font-size:11.5px;opacity:.9;"><?= $swOnline ? '● Đang trực tuyến' : '● Ngoài giờ hỗ trợ' ?></div>
-        </div>
-        <button type="button" class="cs-sw-hbtn" id="cs-sw-close" title="Đóng">✕</button>
-    </div>
-    <div class="cs-sw-pop-body">
-        <p style="margin:0;font-size:13.5px;line-height:1.45;color:#475569;">
-            Cần tư vấn linh kiện, kiểm tra đơn hàng hoặc bảo hành? Hãy gửi yêu cầu tại Trung tâm hỗ trợ.
-        </p>
-        <a href="<?= e($swBase) ?>support-center.php" class="cs-sw-go">Đến trung tâm hỗ trợ →</a>
-    </div>
-</div>
+</a>
 
 <script>
 (function () {
+    const apiBase = <?= json_encode($swBase . 'support-api.php') ?>;
+    const baseSupportUrl = <?= json_encode($swBase . 'support-center.php') ?>;
     const toggle = document.getElementById('cs-sw-toggle');
-    const box = document.getElementById('cs-sw-box');
     const badge = document.getElementById('cs-sw-badge');
-    toggle.addEventListener('click', () => {
-        box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
-    });
-    document.getElementById('cs-sw-close').addEventListener('click', () => { box.style.display = 'none'; });
 
-    fetch(<?= json_encode($swBase . 'support-api.php?action=init') ?>)
-        .then(r => r.json())
-        .then(d => {
-            if (d.ok && d.conversation && Number(d.conversation.unread_customer) > 0) {
-                badge.textContent = d.conversation.unread_customer;
-                badge.style.display = 'inline-block';
+    function setUnreadDot(show) {
+        const existing = document.getElementById('cs-sw-notify-dot');
+        if (show) {
+            if (!existing) {
+                const dot = document.createElement('span');
+                dot.id = 'cs-sw-notify-dot';
+                dot.className = 'cs-sw-online-dot';
+                dot.style.background = '#22c55e';
+                toggle.appendChild(dot);
             }
-        }).catch(() => {});
+        } else if (existing) {
+            existing.remove();
+        }
+    }
+
+    function updateUnreadBadge(count, hasUnreadStaff) {
+        const n = Number(count) || 0;
+        if (hasUnreadStaff && n > 0) {
+            setUnreadDot(true);
+            badge.textContent = String(n);
+            badge.style.display = 'inline-block';
+        } else {
+            setUnreadDot(false);
+            badge.textContent = '0';
+            badge.style.display = 'none';
+        }
+    }
+
+    function checkUnread() {
+        fetch(`${apiBase}?action=poll`)
+            .then(r => r.json())
+            .then(d => {
+                if (d && d.ok && d.conversation) {
+                    const convId = Number(d.conversation.conversation_id) || 0;
+                    if (d.logged_in && convId > 0) {
+                        toggle.href = `${baseSupportUrl}?id=${convId}`;
+                    } else {
+                        toggle.href = baseSupportUrl;
+                    }
+                    const unread = Number(d.conversation.unread_customer) || 0;
+                    const hasStaff = Boolean(d.has_unread_staff);
+                    updateUnreadBadge(unread, hasStaff);
+                } else {
+                    toggle.href = baseSupportUrl;
+                    updateUnreadBadge(0, false);
+                }
+            })
+            .catch(() => {});
+    }
+
+    checkUnread();
+    setInterval(checkUnread, 5000);
 })();
 </script>

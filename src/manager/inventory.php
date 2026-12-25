@@ -1,14 +1,10 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
 
 require_roles($conn, ['admin', 'manager']);
-
-function e($value): string
-{
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -29,15 +25,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_stock'])) {
         $message = 'Mã sản phẩm hoặc số lượng không hợp lệ.';
         $messageType = 'danger';
     } else {
-        $exists = $conn->prepare('SELECT product_name FROM products WHERE product_id = ?');
+        $exists = $conn->prepare('SELECT ten_san_pham, so_luong FROM san_pham WHERE ma_san_pham = ?');
         $exists->execute([(int)$productId]);
-        $productName = $exists->fetchColumn();
-        if ($productName === false) {
+        $prodRow = $exists->fetch(PDO::FETCH_ASSOC);
+        if (!$prodRow) {
             $message = 'Không tìm thấy sản phẩm cần cập nhật.';
             $messageType = 'danger';
         } else {
-            $conn->prepare('UPDATE products SET quantity = ? WHERE product_id = ?')
-                ->execute([(int)$rawQuantity, (int)$productId]);
+            $productName = $prodRow['ten_san_pham'];
+            $oldQty = (int)$prodRow['so_luong'];
+            $newQty = (int)$rawQuantity;
+            $conn->prepare('UPDATE san_pham SET so_luong = ? WHERE ma_san_pham = ?')
+                ->execute([$newQty, (int)$productId]);
+            log_activity($conn, 'update', 'ton_kho', (int)$productId, "Cập nhật tồn kho $productName: $oldQty → $newQty", ['so_luong' => $oldQty], ['so_luong' => $newQty]);
             $message = 'Đã cập nhật tồn kho cho ' . $productName . '.';
             $messageType = 'success';
         }
@@ -54,24 +54,24 @@ $perPage = 20;
 $where = [];
 $params = [];
 if ($search !== '') {
-    $where[] = 'p.product_name LIKE ?';
+    $where[] = 'p.ten_san_pham LIKE ?';
     $params[] = '%' . $search . '%';
 }
 if ($statusFilter !== '') {
-    $where[] = 'p.status = ?';
+    $where[] = 'p.trang_thai = ?';
     $params[] = $statusFilter;
 }
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $summary = $conn->query(
     "SELECT COUNT(*) AS product_count,
-            COALESCE(SUM(quantity), 0) AS unit_count,
-            COALESCE(SUM(CASE WHEN status='active' AND quantity <= 5 THEN 1 ELSE 0 END), 0) AS low_stock_count,
-            COALESCE(SUM(CASE WHEN status='active' AND quantity = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count
-     FROM products"
+            COALESCE(SUM(so_luong), 0) AS unit_count,
+            COALESCE(SUM(CASE WHEN trang_thai='active' AND so_luong <= 5 THEN 1 ELSE 0 END), 0) AS low_stock_count,
+            COALESCE(SUM(CASE WHEN trang_thai='active' AND so_luong = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count
+     FROM san_pham"
 )->fetch();
 
-$countStmt = $conn->prepare("SELECT COUNT(*) FROM products p $whereSql");
+$countStmt = $conn->prepare("SELECT COUNT(*) FROM san_pham p $whereSql");
 $countStmt->execute($params);
 $total = (int)$countStmt->fetchColumn();
 $totalPages = max(1, (int)ceil($total / $perPage));
@@ -79,11 +79,11 @@ $page = min($page, $totalPages);
 $offset = ($page - 1) * $perPage;
 
 $listStmt = $conn->prepare(
-    "SELECT p.product_id, p.product_name, p.quantity, p.status, c.category_name
-     FROM products p
-     LEFT JOIN categories c ON c.category_id = p.category_id
+    "SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.so_luong AS quantity, p.trang_thai AS status, c.ten_danh_muc AS category_name
+     FROM san_pham p
+     LEFT JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
      $whereSql
-     ORDER BY " . (($_GET['sort'] ?? 'qty_asc') === 'qty_desc' ? 'p.quantity DESC' : 'p.quantity ASC') . ", p.product_name ASC
+     ORDER BY " . (($_GET['sort'] ?? 'qty_asc') === 'qty_desc' ? 'p.so_luong DESC' : 'p.so_luong ASC') . ", p.ten_san_pham ASC
      LIMIT $perPage OFFSET $offset"
 );
 $listStmt->execute($params);
@@ -102,7 +102,7 @@ $products = $listStmt->fetchAll();
     <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
 </head>
 <body class="admin-body">
-<?php $pageHeading = 'Quản lý kho hàng'; include __DIR__ . '/../admin/includes/sidebar.php'; ?>
+<?php $pageHeading = 'Quản lý kho hàng'; include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 
 <main class="admin-container">
     <header class="manager-page-heading">

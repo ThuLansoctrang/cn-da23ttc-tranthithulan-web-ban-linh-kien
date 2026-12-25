@@ -25,9 +25,11 @@ $navItems = $isManager
         ['url' => 'manager/inventory.php', 'page' => 'inventory.php',  'dir' => 'manager', 'icon' => 'fa-boxes-stacked', 'label' => 'Kho hàng'],
         ['url' => 'admin/orders.php',      'page' => 'orders.php',     'dir' => null,      'icon' => 'fa-receipt',       'label' => 'Đơn hàng'],
         ['url' => 'admin/users.php',       'page' => 'users.php',      'dir' => null,      'icon' => 'fa-users',         'label' => 'Khách hàng'],
-        ['url' => 'admin/flash-sale.php',  'page' => 'flash-sale.php', 'dir' => null,      'icon' => 'fa-bolt',          'label' => 'Khuyến mãi'],
+        ['url' => 'admin/promotions.php',  'page' => 'promotions.php', 'dir' => null,      'icon' => 'fa-percent',       'label' => 'Quản lý khuyến mãi'],
+        ['url' => 'admin/banners.php',     'page' => 'banners.php',    'dir' => null,      'icon' => 'fa-images',        'label' => 'Quản lý Banner'],
         ['url' => 'admin/reviews.php',     'page' => 'reviews.php',    'dir' => null,      'icon' => 'fa-star',          'label' => 'Đánh giá'],
         ['url' => 'admin/support.php',     'page' => 'support.php',    'dir' => null,      'icon' => 'fa-headset',       'label' => 'Hỗ trợ khách hàng'],
+        ['url' => 'admin/activity-logs.php','page' => 'activity-logs.php','dir' => null,    'icon' => 'fa-clock-rotate-left', 'label' => 'Nhật ký hoạt động'],
         ['url' => 'manager/backup.php',    'page' => 'backup.php',     'dir' => 'manager', 'icon' => 'fa-database',      'label' => 'Sao lưu dữ liệu'],
     ]
     : [
@@ -37,9 +39,11 @@ $navItems = $isManager
         ['url' => 'admin/orders.php',     'page' => 'orders.php',     'dir' => null,    'icon' => 'fa-receipt',    'label' => 'Đơn hàng'],
         ['url' => 'admin/users.php',      'page' => 'users.php',      'dir' => null,    'icon' => 'fa-users',      'label' => 'Người dùng'],
         ['url' => 'manager/backup.php',   'page' => 'backup.php',     'dir' => null,    'icon' => 'fa-database',   'label' => 'Sao lưu dữ liệu'],
-        ['url' => 'admin/flash-sale.php', 'page' => 'flash-sale.php', 'dir' => null,    'icon' => 'fa-bolt',       'label' => 'Flash Sale'],
+        ['url' => 'admin/promotions.php', 'page' => 'promotions.php', 'dir' => null,    'icon' => 'fa-percent',    'label' => 'Quản lý khuyến mãi'],
+        ['url' => 'admin/banners.php',    'page' => 'banners.php',    'dir' => null,    'icon' => 'fa-images',     'label' => 'Quản lý Banner'],
         ['url' => 'admin/reviews.php',    'page' => 'reviews.php',    'dir' => null,    'icon' => 'fa-star',       'label' => 'Đánh giá'],
         ['url' => 'admin/support.php',    'page' => 'support.php',    'dir' => null,    'icon' => 'fa-headset',    'label' => 'Hỗ trợ khách hàng'],
+        ['url' => 'admin/activity-logs.php','page' => 'activity-logs.php','dir' => null,'icon' => 'fa-clock-rotate-left', 'label' => 'Nhật ký hoạt động'],
     ];
 
 $activePageLabel = $isManager ? 'Tổng quan' : 'Dashboard';

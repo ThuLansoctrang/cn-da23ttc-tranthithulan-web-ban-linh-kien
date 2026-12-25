@@ -1,11 +1,7 @@
-
 <?php
-session_start();
-require_once __DIR__ . "/config/database.php";
+require_once __DIR__ . '/config/database.php';
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+
 
 function formatPrice($price) {
     return number_format((float)$price, 0, ",", ".") . " đ";
@@ -15,9 +11,13 @@ function statusLabel($status) {
     $labels = [
         "pending"   => "Chờ xác nhận",
         "confirmed" => "Đã xác nhận",
+        "preparing" => "Đang chuẩn bị hàng",
+        "processing" => "Đang xử lý",
         "shipping"  => "Đang giao hàng",
         "completed" => "Đã hoàn thành",
-        "cancelled" => "Đã hủy"
+        "delivered" => "Đã giao",
+        "cancelled" => "Đã hủy",
+        "failed"    => "Thất bại"
     ];
 
     return $labels[$status] ?? "Không xác định";
@@ -42,21 +42,76 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "cance
         $cancelErr = "Phiên làm việc không hợp lệ.";
     } else {
         $cancelOrderId = (int)($_POST["order_id"] ?? 0);
-        $chk = $conn->prepare("SELECT status FROM orders WHERE order_id = ? AND user_id = ? LIMIT 1");
-        $chk->execute([$cancelOrderId, $userId]);
-        $ordRow = $chk->fetch(PDO::FETCH_ASSOC);
-        if (!$ordRow) {
-            $cancelErr = "Không tìm thấy đơn hàng.";
-        } elseif ($ordRow["status"] !== "pending") {
-            $cancelErr = "Chỉ có thể hủy đơn hàng đang chờ xác nhận.";
+        $allowedReasons = [
+            "Tôi muốn thay đổi sản phẩm hoặc số lượng.",
+            "Tôi muốn thay đổi địa chỉ hoặc thông tin nhận hàng.",
+            "Tôi muốn thay đổi phương thức thanh toán.",
+            "Tôi tìm được sản phẩm khác phù hợp hơn.",
+            "Tôi không còn nhu cầu mua hàng.",
+            "Tôi đặt nhầm đơn hàng.",
+            "Lý do khác",
+        ];
+        $reasonChoice = trim((string)($_POST["cancel_reason"] ?? ""));
+        $reasonOther  = trim((string)($_POST["cancel_reason_other"] ?? ""));
+
+        if ($reasonChoice === "" || !in_array($reasonChoice, $allowedReasons, true)) {
+            $cancelErr = "Vui lòng chọn lý do hủy đơn hàng.";
+        } elseif ($reasonChoice === "Lý do khác" && $reasonOther === "") {
+            $cancelErr = "Vui lòng nhập lý do hủy đơn hàng cụ thể.";
         } else {
-            $conn->prepare("UPDATE orders SET status = 'cancelled' WHERE order_id = ? AND user_id = ?")->execute([$cancelOrderId, $userId]);
-            $cancelMsg = "Đã hủy đơn hàng #" . $cancelOrderId . ".";
+            $finalReason = $reasonChoice === "Lý do khác"
+                ? mb_substr("Lý do khác: " . $reasonOther, 0, 500)
+                : $reasonChoice;
+
+            try {
+                $conn->beginTransaction();
+                $chk = $conn->prepare("SELECT trang_thai AS status FROM don_hang WHERE ma_don_hang = ? AND ma_nguoi_dung = ? LIMIT 1 FOR UPDATE");
+                $chk->execute([$cancelOrderId, $userId]);
+                $ordRow = $chk->fetch(PDO::FETCH_ASSOC);
+
+                if (!$ordRow) {
+                    $conn->rollBack();
+                    $cancelErr = "Không tìm thấy đơn hàng hoặc bạn không có quyền hủy đơn này.";
+                } elseif ($ordRow["status"] !== "pending") {
+                    $conn->rollBack();
+                    $cancelErr = "Đơn hàng đã được xác nhận, bạn không thể hủy trực tiếp. Vui lòng liên hệ hỗ trợ khách hàng.";
+                } else {
+                    $upd = $conn->prepare("UPDATE don_hang SET trang_thai = 'cancelled', ly_do_huy = ?, ngay_huy = NOW() WHERE ma_don_hang = ? AND ma_nguoi_dung = ? AND trang_thai = 'pending'");
+                    $upd->execute([$finalReason, $cancelOrderId, $userId]);
+                    if ($upd->rowCount() !== 1) {
+                        $conn->rollBack();
+                        $cancelErr = "Đơn hàng đã thay đổi trạng thái, không thể hủy.";
+                    } else {
+                        // Khôi phục tồn kho đúng 1 lần trong transaction
+                        $itStmt = $conn->prepare("SELECT ma_san_pham, so_luong FROM chi_tiet_don_hang WHERE ma_don_hang = ?");
+                        $itStmt->execute([$cancelOrderId]);
+                        $restockStmt = $conn->prepare("UPDATE san_pham SET so_luong = so_luong + ? WHERE ma_san_pham = ?");
+                        foreach ($itStmt->fetchAll(PDO::FETCH_ASSOC) as $itRow) {
+                            $restockStmt->execute([(int)$itRow["so_luong"], (int)$itRow["ma_san_pham"]]);
+                        }
+                        $conn->commit();
+
+                        require_once __DIR__ . '/includes/notification.php';
+                        try {
+                            notify_order_status($conn, (int)$cancelOrderId, 'pending', 'cancelled');
+                        } catch (\Throwable $notiErr) {
+                            error_log('notify_order_status: ' . $notiErr->getMessage());
+                        }
+                        $cancelMsg = "Đã hủy đơn hàng #" . $cancelOrderId . ".";
+                    }
+                }
+            } catch (\Throwable $ex) {
+                if ($conn->inTransaction()) {
+                    $conn->rollBack();
+                }
+                error_log('cancel_order error: ' . $ex->getMessage());
+                $cancelErr = "Không thể hủy đơn hàng lúc này. Vui lòng thử lại sau.";
+            }
         }
     }
 }
 
-$accUserStmt = $conn->prepare("SELECT full_name, username, email FROM users WHERE user_id = ? LIMIT 1");
+$accUserStmt = $conn->prepare("SELECT ho_ten AS full_name, ten_dang_nhap AS username, email FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1");
 $accUserStmt->execute([$userId]);
 $accUser = $accUserStmt->fetch(PDO::FETCH_ASSOC) ?: ["full_name" => "Khách hàng", "username" => "user", "email" => ""];
 
@@ -66,9 +121,9 @@ $page = max(1, (int)($_GET["page"] ?? 1));
 
 $countStmt = $conn->prepare(
     "SELECT COUNT(*)
-     FROM orders
-     WHERE user_id = ?
-       AND EXISTS (SELECT 1 FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = orders.order_id)"
+     FROM don_hang
+     WHERE ma_nguoi_dung = ?
+       AND EXISTS (SELECT 1 FROM chi_tiet_don_hang od JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham WHERE od.ma_don_hang = don_hang.ma_don_hang)"
 );
 $countStmt->execute([$userId]);
 
@@ -79,14 +134,15 @@ $offset = ($page - 1) * $perPage;
 
 // Lấy danh sách đơn hàng của tài khoản đang đăng nhập
 $orderStmt = $conn->prepare(
-    "SELECT order_id, order_date, total_amount, status,
-            shipping_name, shipping_phone, shipping_address,
-            tracking_code, shipping_provider, tracking_url,
-            estimated_delivery_start, estimated_delivery_end
-     FROM orders
-     WHERE user_id = ?
-       AND EXISTS (SELECT 1 FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = orders.order_id)
-     ORDER BY order_date DESC, order_id DESC
+    "SELECT ma_don_hang AS order_id, ngay_dat_hang AS order_date, tong_tien AS total_amount, trang_thai AS status,
+            ten_nguoi_nhan AS shipping_name, so_dien_thoai_nhan AS shipping_phone, dia_chi_giao_hang AS shipping_address,
+            ma_van_don AS tracking_code, don_vi_van_chuyen AS shipping_provider, duong_dan_theo_doi AS tracking_url,
+            ngay_giao_du_kien_tu AS estimated_delivery_start, ngay_giao_du_kien_den AS estimated_delivery_end,
+            ly_do_huy AS cancel_reason, ngay_huy AS cancelled_at
+     FROM don_hang
+     WHERE ma_nguoi_dung = ?
+       AND EXISTS (SELECT 1 FROM chi_tiet_don_hang od JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham WHERE od.ma_don_hang = don_hang.ma_don_hang)
+     ORDER BY ngay_dat_hang DESC, ma_don_hang DESC
      LIMIT $perPage OFFSET $offset"
 );
 $orderStmt->execute([$userId]);
@@ -98,16 +154,16 @@ if (!empty($orders)) {
     $orderIds = array_map(static fn($o) => (int)$o["order_id"], $orders);
     $placeholders = implode(",", array_fill(0, count($orderIds), "?"));
     $batchStmt = $conn->prepare(
-        "SELECT od.order_id, od.order_detail_id, od.product_id, od.quantity, od.price,
-                p.product_name, c.category_name,
-                pr.review_id, pr.rating, pr.comment,
-                (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = od.product_id ORDER BY pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS image_url
-         FROM order_details od
-         LEFT JOIN products p ON p.product_id = od.product_id
-         LEFT JOIN categories c ON c.category_id = p.category_id
-         LEFT JOIN product_reviews pr ON pr.order_detail_id = od.order_detail_id
-         WHERE od.order_id IN ($placeholders)
-         ORDER BY od.order_detail_id ASC"
+        "SELECT od.ma_don_hang AS order_id, od.ma_chi_tiet_don_hang AS order_detail_id, od.ma_san_pham AS product_id, od.so_luong AS quantity, od.don_gia AS price,
+                p.ten_san_pham AS product_name, c.ten_danh_muc AS category_name,
+                pr.ma_danh_gia AS review_id, pr.so_sao AS rating, pr.binh_luan AS comment,
+                (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi WHERE pi.ma_san_pham = od.ma_san_pham ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS image_url
+         FROM chi_tiet_don_hang od
+         LEFT JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
+         LEFT JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
+         LEFT JOIN danh_gia_san_pham pr ON pr.ma_chi_tiet_don_hang = od.ma_chi_tiet_don_hang
+         WHERE od.ma_don_hang IN ($placeholders)
+         ORDER BY od.ma_chi_tiet_don_hang ASC"
     );
     $batchStmt->execute($orderIds);
     foreach ($batchStmt->fetchAll(PDO::FETCH_ASSOC) as $itemRow) {
@@ -130,14 +186,14 @@ if (isset($_GET["order_id"])) {
     if ($orderId === false || $orderId === null) {
         $detailError = "Mã đơn hàng không hợp lệ.";
     } else {
-        // Điều kiện user_id giúp người dùng không xem được đơn của người khác
+        // Điều kiện ma_nguoi_dung giúp người dùng không xem được đơn của người khác
         $detailStmt = $conn->prepare(
-            "SELECT order_id, order_date, total_amount, status,
-                    shipping_name, shipping_phone, shipping_address, note,
-                    tracking_code, shipping_provider, tracking_url,
-                    estimated_delivery_start, estimated_delivery_end
-             FROM orders
-             WHERE order_id = ? AND user_id = ?
+            "SELECT ma_don_hang AS order_id, ngay_dat_hang AS order_date, tong_tien AS total_amount, trang_thai AS status,
+                    ten_nguoi_nhan AS shipping_name, so_dien_thoai_nhan AS shipping_phone, dia_chi_giao_hang AS shipping_address, ghi_chu AS note,
+                    ma_van_don AS tracking_code, don_vi_van_chuyen AS shipping_provider, duong_dan_theo_doi AS tracking_url,
+                    ngay_giao_du_kien_tu AS estimated_delivery_start, ngay_giao_du_kien_den AS estimated_delivery_end
+             FROM don_hang
+             WHERE ma_don_hang = ? AND ma_nguoi_dung = ?
              LIMIT 1"
         );
         $detailStmt->execute([$orderId, $userId]);
@@ -145,21 +201,21 @@ if (isset($_GET["order_id"])) {
 
         if ($selectedOrder) {
             $itemsStmt = $conn->prepare(
-                "SELECT od.order_detail_id, od.product_id, od.quantity, od.price,
-                        p.product_name,
-                        pr.review_id, pr.rating, pr.comment, pr.status AS review_status,
+                "SELECT od.ma_chi_tiet_don_hang AS order_detail_id, od.ma_san_pham AS product_id, od.so_luong AS quantity, od.don_gia AS price,
+                        p.ten_san_pham AS product_name,
+                        pr.ma_danh_gia AS review_id, pr.so_sao AS rating, pr.binh_luan AS comment, pr.trang_thai AS review_status,
                         (
-                            SELECT pi.image_url
-                            FROM product_images pi
-                            WHERE pi.product_id = od.product_id
-                            ORDER BY pi.is_primary DESC, pi.image_id ASC
+                            SELECT pi.duong_dan_anh
+                            FROM hinh_anh_san_pham pi
+                            WHERE pi.ma_san_pham = od.ma_san_pham
+                            ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC
                             LIMIT 1
                         ) AS image_url
-                 FROM order_details od
-                 LEFT JOIN products p ON p.product_id = od.product_id
-                 LEFT JOIN product_reviews pr ON pr.order_detail_id = od.order_detail_id
-                 WHERE od.order_id = ?
-                 ORDER BY od.order_detail_id ASC"
+                 FROM chi_tiet_don_hang od
+                 LEFT JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
+                 LEFT JOIN danh_gia_san_pham pr ON pr.ma_chi_tiet_don_hang = od.ma_chi_tiet_don_hang
+                 WHERE od.ma_don_hang = ?
+                 ORDER BY od.ma_chi_tiet_don_hang ASC"
             );
             $itemsStmt->execute([$orderId]);
             $orderItems = $itemsStmt->fetchAll();
@@ -172,9 +228,13 @@ if (isset($_GET["order_id"])) {
 $statusClasses = [
     "pending"   => "pending",
     "confirmed" => "confirmed",
+    "preparing" => "preparing",
+    "processing" => "processing",
     "shipping"  => "shipping",
     "completed" => "completed",
-    "cancelled" => "cancelled"
+    "delivered" => "delivered",
+    "cancelled" => "cancelled",
+    "failed"    => "failed"
 ];
 ?>
 <!DOCTYPE html>
@@ -277,39 +337,6 @@ $statusClasses = [
         .order-number {
             color: #1d4ed8;
             font-weight: 700;
-        }
-
-        .order-status {
-            display: inline-block;
-            padding: 6px 10px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .status-pending {
-            color: #92400e;
-            background: #fef3c7;
-        }
-
-        .status-confirmed {
-            color: #1d4ed8;
-            background: #dbeafe;
-        }
-
-        .status-shipping {
-            color: #6d28d9;
-            background: #ede9fe;
-        }
-
-        .status-completed {
-            color: #166534;
-            background: #dcfce7;
-        }
-
-        .status-cancelled {
-            color: #b91c1c;
-            background: #fee2e2;
         }
 
         .order-total {
@@ -589,36 +616,6 @@ $statusClasses = [
             font-weight: 700;
         }
 
-        html.dark-mode .orders-layout > .orders-card:last-child .order-status {
-            padding: 6px 12px;
-            border-radius: 999px;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:last-child .status-completed {
-            background: #123B2A !important;
-            color: #86EFAC !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:last-child .status-pending {
-            background: #422F0B !important;
-            color: #FCD34D !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:last-child .status-cancelled {
-            background: #451A1A !important;
-            color: #FCA5A5 !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:last-child .status-confirmed {
-            background: #172F50 !important;
-            color: #93C5FD !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:last-child .status-shipping {
-            background: #30204A !important;
-            color: #C4B5FD !important;
-        }
-
         html.dark-mode .orders-layout > .orders-card:last-child .order-link {
             color: #60A5FA !important;
             text-decoration: none;
@@ -664,36 +661,6 @@ $statusClasses = [
         html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .detail-box strong {
             color: #F1F5F9 !important;
             font-weight: 600;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .order-status {
-            padding: 5px 10px;
-            border-radius: 999px;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .status-completed {
-            background: #123B2A !important;
-            color: #86EFAC !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .status-pending {
-            background: #422F0B !important;
-            color: #FCD34D !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .status-cancelled {
-            background: #451A1A !important;
-            color: #FCA5A5 !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .status-confirmed {
-            background: #172F50 !important;
-            color: #93C5FD !important;
-        }
-
-        html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .status-shipping {
-            background: #30204A !important;
-            color: #C4B5FD !important;
         }
 
         html.dark-mode .orders-layout > .orders-card:has(.detail-grid) .orders-table {
@@ -824,7 +791,7 @@ require_once __DIR__ . '/includes/navbar.php';
                     <div class="detail-box">
                         <span>Trạng thái</span>
                         <strong>
-                            <span class="order-status status-<?= e($statusClasses[$selectedOrder["status"]] ?? "pending") ?>">
+                            <span class="order-status-badge order-status-badge--<?= e($statusClasses[$selectedOrder["status"]] ?? "other") ?>">
                                 <?= e(statusLabel($selectedOrder["status"])) ?>
                             </span>
                         </strong>
@@ -881,6 +848,12 @@ require_once __DIR__ . '/includes/navbar.php';
                                     </a>
                                 <?php endif; ?>
                             </div>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (($selectedOrder["status"] ?? "") === "cancelled" && !empty($selectedOrder["cancel_reason"])): ?>
+                        <div class="detail-box" style="grid-column:1/-1;background:#fef2f2;border-color:#fecaca;">
+                            <span style="color:#991b1b;">Lý do hủy đơn hàng</span>
+                            <strong style="color:#7f1d1d;"><?= e($selectedOrder["cancel_reason"]) ?></strong>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -973,6 +946,51 @@ require_once __DIR__ . '/includes/navbar.php';
                     <span>Tổng đơn hàng</span>
                     <strong><?= formatPrice($selectedOrder["total_amount"]) ?></strong>
                 </div>
+
+                <?php if (($selectedOrder["status"] ?? "") === "pending"): ?>
+                    <style>
+                        .mo-cancel-footer {
+                            margin-top: 20px;
+                            display: flex;
+                            flex-direction: column;
+                            align-items: flex-end;
+                            gap: 8px;
+                        }
+                        .mo-cancel-hint {
+                            font-size: 13px;
+                            color: #64748b;
+                            margin: 0;
+                        }
+                        .mo-cancel-solid {
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            gap: 8px;
+                            height: 42px;
+                            padding: 10px 20px;
+                            border: none;
+                            border-radius: 8px;
+                            background: #DC3545;
+                            color: #ffffff;
+                            font-size: 14px;
+                            font-weight: 600;
+                            cursor: pointer;
+                            transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
+                        }
+                        .mo-cancel-solid:hover {
+                            background: #BB2D3B;
+                            box-shadow: 0 6px 16px rgba(220, 53, 69, 0.28);
+                        }
+                        .mo-cancel-solid:active {
+                            transform: scale(0.97);
+                        }
+                    </style>
+                    <div class="mo-cancel-footer">
+                        <button type="button" class="mo-cancel-solid" onclick="openCancelOrderModal(<?= (int)$selectedOrder['order_id'] ?>)">
+                            <i class="fa-solid fa-trash-can" aria-hidden="true"></i>Hủy đơn hàng
+                        </button>
+                    </div>
+                <?php endif; ?>
             </section>
 
         <?php endif; ?>
@@ -1070,7 +1088,7 @@ require_once __DIR__ . '/includes/navbar.php';
                                     </div>
                                 <?php endif; ?>
                             </div>
-                            <span class="order-status status-<?= e($statusClasses[$order["status"]] ?? "pending") ?>">
+                            <span class="order-status-badge order-status-badge--<?= e($statusClasses[$order["status"]] ?? "other") ?>">
                                 <?= e(statusLabel($order["status"])) ?>
                             </span>
                         </div>
@@ -1114,12 +1132,12 @@ require_once __DIR__ . '/includes/navbar.php';
                             </div>
                             <div class="mo-actions">
                                 <?php if ($order["status"] === "pending"): ?>
-                                    <form method="POST" action="my-orders.php?page=<?= $page ?>" style="margin:0;" onsubmit="return confirm('Bạn có chắc muốn hủy đơn hàng #<?= $oid ?>?');">
-                                        <input type="hidden" name="csrf_token" value="<?= e($_SESSION["csrf_token"]) ?>">
-                                        <input type="hidden" name="action" value="cancel_order">
-                                        <input type="hidden" name="order_id" value="<?= $oid ?>">
-                                        <button type="submit" class="mo-btn mo-btn--danger">Hủy đơn hàng</button>
-                                    </form>
+                                    <button type="button" class="mo-btn mo-btn--danger" onclick="openCancelOrderModal(<?= $oid ?>)">Hủy đơn hàng</button>
+                                <?php endif; ?>
+                                <?php if ($order["status"] === "cancelled" && !empty($order["cancel_reason"])): ?>
+                                    <div style="width:100%;font-size:12.5px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:6px 10px;">
+                                        <strong>Lý do hủy:</strong> <?= e($order["cancel_reason"]) ?>
+                                    </div>
                                 <?php endif; ?>
                                 <?php if ($order["status"] === "completed" && !empty($items)):
                                     $targetItem = $items[0];
@@ -1364,5 +1382,76 @@ require_once __DIR__ . '/includes/navbar.php';
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
 
+<div id="cancel-order-modal" style="display:none;position:fixed;inset:0;z-index:2100;background:rgba(15,23,42,.5);align-items:center;justify-content:center;padding:16px;">
+    <form method="POST" action="my-orders.php?page=<?= $page ?>" id="cancel-order-form" onsubmit="return validateCancelOrderForm()" style="background:#fff;border-radius:16px;max-width:460px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(15,23,42,.24);color:#0f172a;">
+        <input type="hidden" name="csrf_token" value="<?= e($_SESSION["csrf_token"]) ?>">
+        <input type="hidden" name="action" value="cancel_order">
+        <input type="hidden" name="order_id" id="co-order-id" value="">
+        <h3 style="margin:0 0 4px;font-size:18px;font-weight:800;color:#b91c1c;">Hủy đơn hàng</h3>
+        <div style="font-size:13px;color:#475569;margin-bottom:12px;">Mã đơn hàng: <strong id="co-order-label"></strong></div>
+        <p style="margin:0 0 10px;font-size:13.5px;font-weight:600;">Vui lòng chọn lý do bạn muốn hủy đơn hàng.</p>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13.5px;margin-bottom:12px;">
+            <?php foreach ([
+                "Tôi muốn thay đổi sản phẩm hoặc số lượng.",
+                "Tôi muốn thay đổi địa chỉ hoặc thông tin nhận hàng.",
+                "Tôi muốn thay đổi phương thức thanh toán.",
+                "Tôi tìm được sản phẩm khác phù hợp hơn.",
+                "Tôi không còn nhu cầu mua hàng.",
+                "Tôi đặt nhầm đơn hàng.",
+                "Lý do khác",
+            ] as $idx => $reasonText): ?>
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0;">
+                <input type="radio" name="cancel_reason" value="<?= e($reasonText) ?>" style="margin-top:3px;" onchange="toggleCancelOtherInput()">
+                <span><?= e($reasonText) ?></span>
+            </label>
+            <?php endforeach; ?>
+        </div>
+        <div id="co-other-wrap" style="display:none;margin-bottom:12px;">
+            <textarea name="cancel_reason_other" id="co-other-text" rows="2" maxlength="400" placeholder="Nhập lý do hủy đơn cụ thể..." style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13.5px;box-sizing:border-box;"></textarea>
+        </div>
+        <div id="co-error" style="display:none;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:12px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" onclick="closeCancelOrderModal()" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13.5px;font-weight:600;cursor:pointer;">Quay lại</button>
+            <button type="submit" style="padding:8px 16px;border-radius:8px;border:none;background:#dc2626;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;">Xác nhận hủy</button>
+        </div>
+    </form>
+</div>
+<script>
+function openCancelOrderModal(orderId) {
+    document.getElementById('co-order-id').value = String(orderId);
+    document.getElementById('co-order-label').textContent = '#' + orderId;
+    document.querySelectorAll('#cancel-order-form input[name="cancel_reason"]').forEach(r => r.checked = false);
+    document.getElementById('co-other-text').value = '';
+    document.getElementById('co-other-wrap').style.display = 'none';
+    document.getElementById('co-error').style.display = 'none';
+    document.getElementById('cancel-order-modal').style.display = 'flex';
+}
+function closeCancelOrderModal() {
+    document.getElementById('cancel-order-modal').style.display = 'none';
+}
+function toggleCancelOtherInput() {
+    const picked = document.querySelector('#cancel-order-form input[name="cancel_reason"]:checked');
+    const isOther = picked && picked.value === 'Lý do khác';
+    document.getElementById('co-other-wrap').style.display = isOther ? 'block' : 'none';
+    if (isOther) document.getElementById('co-other-text').focus();
+}
+function validateCancelOrderForm() {
+    const err = document.getElementById('co-error');
+    const picked = document.querySelector('#cancel-order-form input[name="cancel_reason"]:checked');
+    if (!picked) {
+        err.textContent = 'Vui lòng chọn một lý do hủy đơn hàng.';
+        err.style.display = 'block';
+        return false;
+    }
+    if (picked.value === 'Lý do khác' && document.getElementById('co-other-text').value.trim() === '') {
+        err.textContent = 'Vui lòng nhập nội dung lý do khác.';
+        err.style.display = 'block';
+        return false;
+    }
+    err.style.display = 'none';
+    return true;
+}
+</script>
 </body>
 </html>
+

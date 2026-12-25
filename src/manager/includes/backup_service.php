@@ -64,6 +64,15 @@ function cs_backup_validate_dir(string $path, bool $createIfMissing = false): ar
         }
     }
 
+    // Không cho phép lưu sao lưu vào các thư mục web công khai (uploads, assets, admin, ...)
+    $projectRoot = strtolower(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, (string)realpath(__DIR__ . '/../../')));
+    $allowedStoragePrefix = $projectRoot . DIRECTORY_SEPARATOR . 'storage';
+    if (strpos($lower, $projectRoot . DIRECTORY_SEPARATOR) === 0
+        && $lower !== $allowedStoragePrefix
+        && strpos($lower, $allowedStoragePrefix . DIRECTORY_SEPARATOR) !== 0) {
+        return ['ok' => false, 'error' => 'Không được phép lưu sao lưu trong thư mục web công khai. Hãy chọn storage/backups hoặc thư mục ngoài webroot.'];
+    }
+
     if (!is_dir($norm)) {
         if (!$createIfMissing) {
             return ['ok' => false, 'exists' => false, 'error' => 'Thư mục chưa tồn tại trên máy chủ.'];
@@ -137,11 +146,16 @@ function cs_backup_run(PDO $conn, string $triggeredBy = 'manual', string $actor 
     $sqlFile = $check['path'] . DIRECTORY_SEPARATOR . "backup_{$stamp}.sql";
     $zipFile = $check['path'] . DIRECTORY_SEPARATOR . "backup_{$stamp}.zip";
 
-    // Read DB credentials from config/database.php constants/vars safely
-    $host = defined('DB_HOST') ? DB_HOST : '127.0.0.1';
-    $user = defined('DB_USER') ? DB_USER : 'root';
-    $pass = defined('DB_PASS') ? DB_PASS : '';
-    $name = defined('DB_NAME') ? DB_NAME : 'chuyennganh';
+    // Read DB credentials from config/database.local.php safely
+    $localDbPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'database.local.php';
+    $localDbCfg  = is_file($localDbPath) ? (array)(require $localDbPath) : [];
+    $host = getenv('DB_HOST') ?: ($localDbCfg['host'] ?? '127.0.0.1');
+    $user = getenv('DB_USER') ?: ($localDbCfg['username'] ?? 'root');
+    $pass = getenv('DB_PASSWORD');
+    if ($pass === false) {
+        $pass = (string)($localDbCfg['password'] ?? '');
+    }
+    $name = getenv('DB_NAME') ?: ($localDbCfg['dbname'] ?? 'chuyennganh');
 
     $passArg = $pass !== '' ? (' -p' . escapeshellarg($pass)) : '';
     $cmd = escapeshellarg($dumpBin)

@@ -1,8 +1,7 @@
 <footer class="site-footer">
     <div class="container">
         <div class="footer-grid">
-            <div>
-                <h3>CHUYENNGHANH COMPUTER</h3>
+            <div>            
                 <p>
                     Website giới thiệu và kinh doanh linh kiện
                     máy tính phục vụ học tập, làm việc và giải trí.
@@ -40,7 +39,7 @@
         </div>
 
         <div class="footer-bottom">
-            &copy; <?= date('Y') ?> Chuyennghanh Computer.
+            &copy; <?= date('Y') ?>
             Website bán linh kiện máy tính.
         </div>
     </div>

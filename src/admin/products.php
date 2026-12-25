@@ -1,15 +1,15 @@
 <?php
+require_once dirname(__DIR__) . '/config/database.php';
 
-session_start();
-
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
-
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
 
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
-function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; }
+if (!function_exists('e')) {  }
+
+if (!function_exists('formatPrice')) { function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; } }
 
 
 
@@ -35,7 +35,7 @@ $editId = (int)($_GET['id'] ?? 0);
 
 /* ── Lấy danh mục ── */
 
-$categories = $conn->query("SELECT category_id, category_name FROM categories WHERE status='active' ORDER BY category_name")->fetchAll();
+$categories = $conn->query("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai='active' ORDER BY ten_danh_muc")->fetchAll();
 
 
 
@@ -63,7 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Kiểm tra có order_detail không
 
-            $used = $conn->prepare("SELECT 1 FROM order_details WHERE product_id = ? LIMIT 1");
+            $oldProdStmt = $conn->prepare("SELECT ma_san_pham, ma_danh_muc, ten_san_pham, gia_ban, so_luong, trang_thai FROM san_pham WHERE ma_san_pham = ?");
+            $oldProdStmt->execute([$delId]);
+            $oldProd = $oldProdStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+            $used = $conn->prepare("SELECT 1 FROM chi_tiet_don_hang WHERE ma_san_pham = ? LIMIT 1");
 
             $used->execute([$delId]);
 
@@ -71,13 +75,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Ẩn thay vì xóa
 
-                $conn->prepare("UPDATE products SET status='inactive' WHERE product_id=?")->execute([$delId]);
+                $conn->prepare("UPDATE san_pham SET trang_thai='inactive' WHERE ma_san_pham=?")->execute([$delId]);
+                if ($oldProd) {
+                    log_activity($conn, 'status_update', 'san_pham', $delId, 'Ẩn sản phẩm (đã có trong đơn hàng): ' . ($oldProd['ten_san_pham'] ?? ('#' . $delId)), ['trang_thai' => $oldProd['trang_thai']], ['trang_thai' => 'inactive']);
+                }
 
                 $msg = 'Sản phẩm đã có trong đơn hàng, chuyển sang ẩn thay vì xóa.'; $msgType = 'info';
 
             } else {
 
-                $conn->prepare("DELETE FROM products WHERE product_id=?")->execute([$delId]);
+                $conn->prepare("DELETE FROM san_pham WHERE ma_san_pham=?")->execute([$delId]);
+                if ($oldProd) {
+                    log_activity($conn, 'delete', 'san_pham', $delId, 'Xóa sản phẩm: ' . ($oldProd['ten_san_pham'] ?? ('#' . $delId)), $oldProd, null);
+                }
 
                 $msg = 'Đã xóa sản phẩm.'; $msgType = 'success';
 
@@ -95,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $imgId = (int)$_POST['delete_image_id'];
 
-            $imgRow = $conn->prepare("SELECT image_url, product_id FROM product_images WHERE image_id=?");
+            $imgRow = $conn->prepare("SELECT duong_dan_anh AS image_url, ma_san_pham AS product_id FROM hinh_anh_san_pham WHERE ma_hinh_anh=?");
 
             $imgRow->execute([$imgId]);
 
@@ -107,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (file_exists($filePath)) @unlink($filePath);
 
-                $conn->prepare("DELETE FROM product_images WHERE image_id=?")->execute([$imgId]);
+                $conn->prepare("DELETE FROM hinh_anh_san_pham WHERE ma_hinh_anh=?")->execute([$imgId]);
 
                 $msg = 'Đã xóa ảnh.'; $msgType = 'success';
 
@@ -127,9 +137,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pId   = (int)$_POST['product_id'];
 
-            $conn->prepare("UPDATE product_images SET is_primary=0 WHERE product_id=?")->execute([$pId]);
+            $conn->prepare("UPDATE hinh_anh_san_pham SET anh_chinh=0 WHERE ma_san_pham=?")->execute([$pId]);
 
-            $conn->prepare("UPDATE product_images SET is_primary=1 WHERE image_id=?")->execute([$imgId]);
+            $conn->prepare("UPDATE hinh_anh_san_pham SET anh_chinh=1 WHERE ma_hinh_anh=?")->execute([$imgId]);
 
             $msg = 'Đã đặt ảnh đại diện.'; $msgType = 'success';
 
@@ -140,61 +150,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
         /* ─ UPLOAD ẢNH ─ */
-
         elseif (isset($_POST['upload_image']) && !empty($_FILES['image']['name'])) {
-
-            $pId    = (int)$_POST['product_id'];
-
-            $file   = $_FILES['image'];
-
-            $ext    = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-
+            $pId     = (int)$_POST['product_id'];
+            $file    = $_FILES['image'];
+            $ext     = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
             $allowed = ['jpg','jpeg','png','webp','gif'];
-
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
             $uploadDir = __DIR__ . '/../uploads/products/';
-
             if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
-
-
-            if (!in_array($ext, $allowed)) {
-
-                $msg = 'Chỉ chấp nhận JPG, PNG, WEBP, GIF.'; $msgType = 'danger';
-
-            } elseif ($file['size'] > 3 * 1024 * 1024) {
-
-                $msg = 'File tối đa 3MB.'; $msgType = 'danger';
-
-            } else {
-
-                $newName = 'prod_' . $pId . '_' . time() . '.' . $ext;
-
-                if (move_uploaded_file($file['tmp_name'], $uploadDir . $newName)) {
-
-                    // Nếu chưa có ảnh nào thì đặt làm primary
-
-                    $count = $conn->prepare("SELECT COUNT(*) FROM product_images WHERE product_id=?");
-
-                    $count->execute([$pId]);
-
-                    $isPrimary = (int)$count->fetchColumn() === 0 ? 1 : 0;
-
-                    $conn->prepare("INSERT INTO product_images (product_id,image_url,is_primary) VALUES (?,?,?)")
-
-                         ->execute([$pId, 'uploads/products/' . $newName, $isPrimary]);
-
-                    $msg = 'Tải ảnh lên thành công.'; $msgType = 'success';
-
-                } else {
-
-                    $msg = 'Không thể tải ảnh lên.'; $msgType = 'danger';
-
-                }
-
+            $mime = '';
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file($file['tmp_name'])) {
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+                $mime = (string)$finfo->file($file['tmp_name']);
             }
 
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                $msg = 'Tải ảnh lên thất bại.'; $msgType = 'danger';
+            } elseif (!in_array($ext, $allowed, true) || !in_array($mime, $allowedMimes, true)) {
+                $msg = 'Chỉ chấp nhận file ảnh hợp lệ (JPG, PNG, WEBP, GIF).'; $msgType = 'danger';
+            } elseif ($file['size'] > 3 * 1024 * 1024) {
+                $msg = 'File tối đa 3MB.'; $msgType = 'danger';
+            } else {
+                $newName = 'prod_' . $pId . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+                if (move_uploaded_file($file['tmp_name'], $uploadDir . $newName)) {
+                    $count = $conn->prepare("SELECT COUNT(*) FROM hinh_anh_san_pham WHERE ma_san_pham=?");
+                    $count->execute([$pId]);
+                    $isPrimary = (int)$count->fetchColumn() === 0 ? 1 : 0;
+                    $conn->prepare("INSERT INTO hinh_anh_san_pham (ma_san_pham,duong_dan_anh,anh_chinh) VALUES (?,?,?)")
+                         ->execute([$pId, 'uploads/products/' . $newName, $isPrimary]);
+                    $msg = 'Tải ảnh lên thành công.'; $msgType = 'success';
+                } else {
+                    $msg = 'Không thể tải ảnh lên.'; $msgType = 'danger';
+                }
+            }
             $action = 'images'; $editId = $pId;
-
         }
 
 
@@ -230,10 +220,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
 
                 if ($pid > 0) {
+                    $oldProdStmt = $conn->prepare("SELECT ma_danh_muc, ten_san_pham, mo_ta, gia_ban, so_luong, trang_thai FROM san_pham WHERE ma_san_pham=?");
+                    $oldProdStmt->execute([$pid]);
+                    $oldProd = $oldProdStmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
-                    $conn->prepare("UPDATE products SET category_id=?,product_name=?,description=?,price=?,quantity=?,status=? WHERE product_id=?")
+                    $conn->prepare("UPDATE san_pham SET ma_danh_muc=?,ten_san_pham=?,mo_ta=?,gia_ban=?,so_luong=?,trang_thai=? WHERE ma_san_pham=?")
 
                          ->execute([$catId,$name,$desc,$price,$qty,$status,$pid]);
+
+                    log_activity($conn, 'update', 'san_pham', $pid, 'Cập nhật sản phẩm: ' . $name, $oldProd, [
+                        'ma_danh_muc' => $catId,
+                        'ten_san_pham' => $name,
+                        'mo_ta' => $desc,
+                        'gia_ban' => $price,
+                        'so_luong' => $qty,
+                        'trang_thai' => $status,
+                    ]);
 
                     $msg = 'Đã cập nhật sản phẩm.'; $msgType = 'success';
 
@@ -241,20 +243,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 } else {
 
-                    $conn->prepare("INSERT INTO products (category_id,product_name,description,price,quantity,status) VALUES (?,?,?,?,?,?)")
+                    $conn->prepare("INSERT INTO san_pham (ma_danh_muc,ten_san_pham,mo_ta,gia_ban,so_luong,trang_thai) VALUES (?,?,?,?,?,?)")
 
                          ->execute([$catId,$name,$desc,$price,$qty,$status]);
 
                     $editId = (int)$conn->lastInsertId();
 
-                    if (!empty($_FILES['product_image']['name']) && $_FILES['product_image']['error'] === UPLOAD_ERR_OK) {
+                    log_activity($conn, 'create', 'san_pham', $editId, 'Thêm sản phẩm mới: ' . $name, null, [
+                        'ma_danh_muc' => $catId,
+                        'ten_san_pham' => $name,
+                        'mo_ta' => $desc,
+                        'gia_ban' => $price,
+                        'so_luong' => $qty,
+                        'trang_thai' => $status,
+                    ]);
+
+                    if (!empty($_FILES['product_image']['name']) && $_FILES['product_image']['error'] === UPLOAD_ERR_OK && ($_FILES['product_image']['size'] ?? 0) <= 3 * 1024 * 1024) {
                         $ext = strtolower(pathinfo($_FILES['product_image']['name'], PATHINFO_EXTENSION));
-                        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                        $finfo = new finfo(FILEINFO_MIME_TYPE);
+                        $mime = is_uploaded_file($_FILES['product_image']['tmp_name']) ? (string)$finfo->file($_FILES['product_image']['tmp_name']) : '';
+                        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) && in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
                             $uploadDir = __DIR__ . '/../uploads/products';
                             if (!is_dir($uploadDir)) @mkdir($uploadDir, 0755, true);
-                            $fname = 'prod_' . $editId . '_' . time() . '.' . $ext;
+                            $fname = 'prod_' . $editId . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
                             if (move_uploaded_file($_FILES['product_image']['tmp_name'], $uploadDir . '/' . $fname)) {
-                                $conn->prepare("INSERT INTO product_images (product_id, image_url, is_primary) VALUES (?, ?, 1)")
+                                $conn->prepare("INSERT INTO hinh_anh_san_pham (ma_san_pham, duong_dan_anh, anh_chinh) VALUES (?, ?, 1)")
                                      ->execute([$editId, 'uploads/products/' . $fname]);
                             }
                         }
@@ -286,7 +299,7 @@ $editProduct = null;
 
 if ($editId > 0 && in_array($action, ['edit','images'])) {
 
-    $s = $conn->prepare("SELECT * FROM products WHERE product_id=?");
+    $s = $conn->prepare("SELECT ma_san_pham AS product_id, ma_danh_muc AS category_id, ten_san_pham AS product_name, mo_ta AS description, gia_ban AS price, (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = san_pham.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price, so_luong AS quantity, trang_thai AS status, ngay_tao AS created_at, ngay_cap_nhat AS updated_at FROM san_pham WHERE ma_san_pham=?");
 
     $s->execute([$editId]);
 
@@ -302,7 +315,7 @@ $productImages = [];
 
 if ($action === 'images' && $editId > 0) {
 
-    $s = $conn->prepare("SELECT * FROM product_images WHERE product_id=? ORDER BY is_primary DESC, image_id ASC");
+    $s = $conn->prepare("SELECT ma_hinh_anh AS image_id, ma_san_pham AS product_id, duong_dan_anh AS image_url, anh_chinh AS is_primary, ngay_tao AS created_at FROM hinh_anh_san_pham WHERE ma_san_pham=? ORDER BY anh_chinh DESC, ma_hinh_anh ASC");
 
     $s->execute([$editId]);
 
@@ -330,11 +343,11 @@ if ($action === 'list') {
 
     $params = [];
 
-    if ($search !== '') { $where .= ' AND p.product_name LIKE ?'; $params[] = "%$search%"; }
+    if ($search !== '') { $where .= ' AND p.ten_san_pham LIKE ?'; $params[] = "%$search%"; }
 
-    if ($catFilter > 0) { $where .= ' AND p.category_id = ?';   $params[] = $catFilter; }
+    if ($catFilter > 0) { $where .= ' AND p.ma_danh_muc = ?';   $params[] = $catFilter; }
 
-    $countStmt = $conn->prepare("SELECT COUNT(*) FROM products p WHERE $where");
+    $countStmt = $conn->prepare("SELECT COUNT(*) FROM san_pham p WHERE $where");
 
     $countStmt->execute($params);
 
@@ -350,22 +363,22 @@ if ($action === 'list') {
 
     $listStmt = $conn->prepare(
 
-        "SELECT p.*, c.category_name,
+        "SELECT p.ma_san_pham AS product_id, p.ma_danh_muc AS category_id, p.ten_san_pham AS product_name, p.mo_ta AS description, p.gia_ban AS price, (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price, p.so_luong AS quantity, p.trang_thai AS status, p.ngay_tao AS created_at, p.ngay_cap_nhat AS updated_at, c.ten_danh_muc AS category_name,
 
-                (SELECT pi.image_url FROM product_images pi WHERE pi.product_id=p.product_id AND pi.is_primary=1 LIMIT 1) AS thumb
+                (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi WHERE pi.ma_san_pham=p.ma_san_pham AND pi.anh_chinh=1 LIMIT 1) AS thumb
 
-         FROM products p
+         FROM san_pham p
 
-         LEFT JOIN categories c ON c.category_id = p.category_id
+         LEFT JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
 
          WHERE $where
 
          ORDER BY " . match($_GET['sort'] ?? 'qty_asc') {
-             'qty_desc'   => 'p.quantity DESC, p.product_id DESC',
-             'price_asc'  => 'p.price ASC, p.product_id DESC',
-             'price_desc' => 'p.price DESC, p.product_id DESC',
-             'newest'     => 'p.product_id DESC',
-             default      => 'p.quantity ASC, p.product_id DESC',
+             'qty_desc'   => 'p.so_luong DESC, p.ma_san_pham DESC',
+             'price_asc'  => 'p.gia_ban ASC, p.ma_san_pham DESC',
+             'price_desc' => 'p.gia_ban DESC, p.ma_san_pham DESC',
+             'newest'     => 'p.ma_san_pham DESC',
+             default      => 'p.so_luong ASC, p.ma_san_pham DESC',
          } . "
 
          LIMIT $perPage OFFSET $offset"
@@ -379,7 +392,6 @@ if ($action === 'list') {
 }
 
 ?>
-
 <!DOCTYPE html>
 
 <html lang="vi">
@@ -450,7 +462,7 @@ if ($action === 'list') {
 
 <body class="admin-body">
 
-<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý sản phẩm' : 'Sản phẩm'; include __DIR__ . '/includes/sidebar.php'; ?>
+<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý sản phẩm' : 'Sản phẩm'; include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 
 
 

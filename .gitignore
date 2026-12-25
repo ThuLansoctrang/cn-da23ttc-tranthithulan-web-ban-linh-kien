@@ -1,11 +1,15 @@
 # Local secret configs
 /src/config/database.local.php
+/src/config/google.local.php
 /src/config/mail.local.php
 /src/config/payment.local.php
 
-# Logs
+# Logs & local backup dumps
 /src/logs/*.log
 !/src/logs/.gitkeep
+/src/storage/backups/*.sql
+/src/storage/backups/*.zip
+/src/storage/backups/*.csv
 
 # AI / Skill / IDE config folders
 /.agent/

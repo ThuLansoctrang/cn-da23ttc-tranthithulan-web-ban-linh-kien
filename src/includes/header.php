@@ -28,10 +28,10 @@ $cartCount = 0;
 if (!empty($_SESSION['user_id'])) {
     try {
         $cartStmt = $conn->prepare(
-            "SELECT COALESCE(SUM(ci.quantity),0)
-             FROM carts c
-             JOIN cart_items ci ON ci.cart_id = c.cart_id
-             WHERE c.user_id = ? AND c.status = 'active'"
+            "SELECT COALESCE(SUM(ci.so_luong),0)
+             FROM gio_hang c
+             JOIN chi_tiet_gio_hang ci ON ci.ma_gio_hang = c.ma_gio_hang
+             WHERE c.ma_nguoi_dung = ? AND c.trang_thai = 'active'"
         );
         $cartStmt->execute([$_SESSION['user_id']]);
         $cartCount = (int)$cartStmt->fetchColumn();

@@ -59,11 +59,20 @@ $cartId = (int)$sessionData['cart_id'];
 try {
     $conn->beginTransaction();
 
+    // Khóa giỏ hàng để tránh tạo đơn trùng khi người dùng bấm xác nhận nhiều lần
+    $cartLock = $conn->prepare(
+        "SELECT ma_gio_hang FROM gio_hang WHERE ma_gio_hang = ? AND ma_nguoi_dung = ? AND trang_thai = 'active' LIMIT 1 FOR UPDATE"
+    );
+    $cartLock->execute([$cartId, $userId]);
+    if (!$cartLock->fetchColumn()) {
+        throw new RuntimeException('Giỏ hàng đã được xử lý hoặc không còn hợp lệ.');
+    }
+
     $orderStmt = $conn->prepare(
-        "INSERT INTO orders
-            (user_id, order_date, total_amount, status,
-             shipping_name, shipping_phone, shipping_address, note,
-             estimated_delivery_start, estimated_delivery_end)
+        "INSERT INTO don_hang
+            (ma_nguoi_dung, ngay_dat_hang, tong_tien, trang_thai,
+             ten_nguoi_nhan, so_dien_thoai_nhan, dia_chi_giao_hang, ghi_chu,
+             ngay_giao_du_kien_tu, ngay_giao_du_kien_den)
          VALUES
             (?, NOW(), ?, 'pending', ?, ?, ?, ?, ?, ?)"
     );
@@ -80,10 +89,10 @@ try {
     $orderId = (int)$conn->lastInsertId();
 
     $detailStmt = $conn->prepare(
-        "INSERT INTO order_details (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)"
+        "INSERT INTO chi_tiet_don_hang (ma_don_hang, ma_san_pham, so_luong, don_gia) VALUES (?, ?, ?, ?)"
     );
     $stockStmt = $conn->prepare(
-        "UPDATE products SET quantity = quantity - ? WHERE product_id = ? AND quantity >= ?"
+        "UPDATE san_pham SET so_luong = so_luong - ? WHERE ma_san_pham = ? AND so_luong >= ? AND trang_thai = 'active'"
     );
 
     if (empty($sessionData['items']) || !is_array($sessionData['items'])) {
@@ -112,7 +121,7 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 
     $payStmt = $conn->prepare(
-        "INSERT INTO payments (order_id, payment_method, amount, payment_status, transaction_code, payment_code, paid_at, provider_payload)
+        "INSERT INTO thanh_toan (ma_don_hang, phuong_thuc_thanh_toan, so_tien, trang_thai_thanh_toan, ma_giao_dich, ma_thanh_toan_qr, ngay_thanh_toan, du_lieu_phan_hoi)
          VALUES (?, 'bank_qr', ?, 'paid', ?, ?, NOW(), ?)"
     );
     $payStmt->execute([
@@ -123,13 +132,13 @@ try {
         $demoPayload,
     ]);
 
-    $conn->prepare("UPDATE carts SET status = 'ordered' WHERE cart_id = ?")->execute([$cartId]);
+    $conn->prepare("UPDATE gio_hang SET trang_thai = 'ordered' WHERE ma_gio_hang = ?")->execute([$cartId]);
 
     if (in_array($sessionData['address_mode'], ['account', 'new_address'], true)
         && $sessionData['acc_province'] !== '' && $sessionData['acc_ward'] !== '' && $sessionData['acc_detail'] !== '') {
         $dupStmt = $conn->prepare(
-            "SELECT address_id FROM addresses
-             WHERE user_id = ? AND recipient_name = ? AND phone = ? AND province = ? AND ward = ? AND address_detail = ?
+            "SELECT ma_dia_chi FROM dia_chi
+             WHERE ma_nguoi_dung = ? AND ten_nguoi_nhan = ? AND so_dien_thoai = ? AND tinh_thanh = ? AND phuong_xa = ? AND dia_chi_chi_tiet = ?
              LIMIT 1"
         );
         $dupStmt->execute([
@@ -141,13 +150,13 @@ try {
             $sessionData['acc_detail'],
         ]);
         if (!$dupStmt->fetch()) {
-            $cntStmt = $conn->prepare("SELECT COUNT(*) FROM addresses WHERE user_id = ?");
+            $cntStmt = $conn->prepare("SELECT COUNT(*) FROM dia_chi WHERE ma_nguoi_dung = ?");
             $cntStmt->execute([$userId]);
             $addrCount = (int)$cntStmt->fetchColumn();
             if ($addrCount < 3) {
                 $isDef = $addrCount === 0 ? 1 : 0;
                 $insAddr = $conn->prepare(
-                    "INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, address_detail, address_type, is_default)
+                    "INSERT INTO dia_chi (ma_nguoi_dung, ten_nguoi_nhan, so_dien_thoai, tinh_thanh, quan_huyen, phuong_xa, dia_chi_chi_tiet, loai_dia_chi, mac_dinh)
                      VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)"
                 );
                 $insAddr->execute([
@@ -164,6 +173,9 @@ try {
         }
     }
 
+    require_once __DIR__ . '/includes/notification.php';
+    notify_order_placed($conn, $userId, $orderId);
+
     $conn->commit();
 
     $_SESSION['pending_qr_payment'][$token]['used'] = true;
@@ -179,6 +191,7 @@ try {
         $conn->rollBack();
     }
     error_log('QR confirm error: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['ok' => false, 'message' => $e->getMessage() ?: 'Không thể tạo đơn hàng.']);
+    $safeMsg = ($e instanceof RuntimeException) ? $e->getMessage() : 'Không thể tạo đơn hàng. Vui lòng thử lại sau.';
+    http_response_code($e instanceof RuntimeException ? 409 : 500);
+    echo json_encode(['ok' => false, 'message' => $safeMsg]);
 }

@@ -1,12 +1,10 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
 
-function e($value)
-{
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
+
 
 require_roles($conn, ['admin', 'manager']);
 
@@ -31,8 +29,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $message = 'Thông tin cập nhật không hợp lệ.';
             $messageType = 'danger';
         } else {
-            $update = $conn->prepare('UPDATE product_reviews SET status = ? WHERE review_id = ?');
+            $oldRevStmt = $conn->prepare('SELECT trang_thai FROM danh_gia_san_pham WHERE ma_danh_gia = ?');
+            $oldRevStmt->execute([(int)$reviewId]);
+            $oldStatus = $oldRevStmt->fetchColumn();
+            $update = $conn->prepare('UPDATE danh_gia_san_pham SET trang_thai = ? WHERE ma_danh_gia = ?');
             $update->execute([$newStatus, (int)$reviewId]);
+            if ($update->rowCount() > 0 && $oldStatus !== false) {
+                log_activity($conn, 'status_update', 'danh_gia', (int)$reviewId, "Cập nhật trạng thái đánh giá #$reviewId: $oldStatus → $newStatus", ['trang_thai' => $oldStatus], ['trang_thai' => $newStatus]);
+            }
             $message = $update->rowCount() > 0
                 ? 'Đã cập nhật trạng thái đánh giá.'
                 : 'Trạng thái đánh giá không thay đổi.';
@@ -45,13 +49,13 @@ $categoryId = max(0, (int)($_GET['category_id'] ?? 0));
 $productId  = max(0, (int)($_GET['product_id'] ?? 0));
 $searchQ    = trim($_GET['q'] ?? '');
 
-$categories = $conn->query("SELECT category_id, category_name FROM categories WHERE status = 'active' ORDER BY category_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+$categories = $conn->query("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name FROM danh_muc WHERE trang_thai = 'active' ORDER BY ten_danh_muc ASC")->fetchAll(PDO::FETCH_ASSOC);
 if ($categoryId > 0) {
-    $ps = $conn->prepare("SELECT product_id, product_name FROM products WHERE category_id = ? ORDER BY product_name ASC");
+    $ps = $conn->prepare("SELECT ma_san_pham AS product_id, ten_san_pham AS product_name FROM san_pham WHERE ma_danh_muc = ? ORDER BY ten_san_pham ASC");
     $ps->execute([$categoryId]);
     $productsList = $ps->fetchAll(PDO::FETCH_ASSOC);
 } else {
-    $productsList = $conn->query("SELECT product_id, product_name FROM products ORDER BY product_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $productsList = $conn->query("SELECT ma_san_pham AS product_id, ten_san_pham AS product_name FROM san_pham ORDER BY ten_san_pham ASC")->fetchAll(PDO::FETCH_ASSOC);
 }
 
 $ratingFilter = filter_var($_GET['rating'] ?? '', FILTER_VALIDATE_INT);
@@ -66,32 +70,32 @@ if (!in_array($statusFilter, ['', 'visible', 'hidden'], true)) {
 $where = [];
 $params = [];
 if ($categoryId > 0) {
-    $where[] = 'p.category_id = ?';
+    $where[] = 'p.ma_danh_muc = ?';
     $params[] = $categoryId;
 }
 if ($productId > 0) {
-    $where[] = 'p.product_id = ?';
+    $where[] = 'p.ma_san_pham = ?';
     $params[] = $productId;
 }
 if ($searchQ !== '') {
-    $where[] = 'p.product_name LIKE ?';
+    $where[] = 'p.ten_san_pham LIKE ?';
     $params[] = '%' . $searchQ . '%';
 }
 if ($ratingFilter !== '') {
-    $where[] = 'pr.rating = ?';
+    $where[] = 'pr.so_sao = ?';
     $params[] = $ratingFilter;
 }
 if ($statusFilter !== '') {
-    $where[] = 'pr.status = ?';
+    $where[] = 'pr.trang_thai = ?';
     $params[] = $statusFilter;
 }
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $countStmt = $conn->prepare(
     "SELECT COUNT(*)
-     FROM product_reviews pr
-     INNER JOIN order_details od ON od.order_detail_id = pr.order_detail_id
-     INNER JOIN products p ON p.product_id = od.product_id
+     FROM danh_gia_san_pham pr
+     INNER JOIN chi_tiet_don_hang od ON od.ma_chi_tiet_don_hang = pr.ma_chi_tiet_don_hang
+     INNER JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
      $whereSql"
 );
 $countStmt->execute($params);
@@ -103,15 +107,15 @@ $page = $page && $page > 0 ? min($page, $totalPages) : 1;
 $offset = ($page - 1) * $perPage;
 
 $reviewsStmt = $conn->prepare(
-    "SELECT pr.review_id, pr.rating, pr.comment, pr.status, pr.created_at,
-            od.order_id, p.product_name, u.full_name
-     FROM product_reviews pr
-     INNER JOIN order_details od ON od.order_detail_id = pr.order_detail_id
-     INNER JOIN orders o ON o.order_id = od.order_id
-     INNER JOIN products p ON p.product_id = od.product_id
-     INNER JOIN users u ON u.user_id = o.user_id
+    "SELECT pr.ma_danh_gia AS review_id, pr.so_sao AS rating, pr.binh_luan AS comment, pr.trang_thai AS status, pr.ngay_tao AS created_at,
+            od.ma_don_hang AS order_id, p.ten_san_pham AS product_name, u.ho_ten AS full_name
+     FROM danh_gia_san_pham pr
+     INNER JOIN chi_tiet_don_hang od ON od.ma_chi_tiet_don_hang = pr.ma_chi_tiet_don_hang
+     INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+     INNER JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
+     INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = o.ma_nguoi_dung
      $whereSql
-     ORDER BY pr.created_at DESC, pr.review_id DESC
+     ORDER BY pr.ngay_tao DESC, pr.ma_danh_gia DESC
      LIMIT $perPage OFFSET $offset"
 );
 $reviewsStmt->execute($params);
@@ -133,7 +137,7 @@ unset($pageQuery['page']);
     <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
 </head>
 <body class="admin-body">
-<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý đánh giá' : 'Đánh giá'; include __DIR__ . '/includes/sidebar.php'; ?>
+<?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý đánh giá' : 'Đánh giá'; include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 
 <main class="admin-container">
     <div class="page-header">

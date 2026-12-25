@@ -1,10 +1,8 @@
 <?php
-session_start();
-require_once __DIR__ . "/../config/database.php";
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+
 
 if (!empty($_SESSION["user_id"])) {
     header("Location: ../index.php");
@@ -26,10 +24,10 @@ if (!is_string($token) || !preg_match('/\A[a-f0-9]{64}\z/', $token)) {
 } else {
     $tokenHash = hash("sha256", $token);
     $check = $conn->prepare(
-        "SELECT u.user_id
-         FROM password_reset_tokens pr
-         JOIN users u ON u.user_id = pr.user_id
-         WHERE pr.token_hash = ? AND pr.expires_at > NOW() AND u.status = 'active'
+        "SELECT u.ma_nguoi_dung
+         FROM ma_dat_lai_mat_khau pr
+         JOIN nguoi_dung u ON u.ma_nguoi_dung = pr.ma_nguoi_dung
+         WHERE pr.ma_bam_token = ? AND pr.ngay_het_han > NOW() AND u.trang_thai = 'active'
          LIMIT 1"
     );
     $check->execute([$tokenHash]);
@@ -57,10 +55,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         try {
             $conn->beginTransaction();
             $lock = $conn->prepare(
-                "SELECT u.user_id
-                 FROM password_reset_tokens pr
-                 JOIN users u ON u.user_id = pr.user_id
-                 WHERE pr.token_hash = ? AND pr.expires_at > NOW() AND u.status = 'active'
+                "SELECT u.ma_nguoi_dung
+                 FROM ma_dat_lai_mat_khau pr
+                 JOIN nguoi_dung u ON u.ma_nguoi_dung = pr.ma_nguoi_dung
+                 WHERE pr.ma_bam_token = ? AND pr.ngay_het_han > NOW() AND u.trang_thai = 'active'
                  LIMIT 1
                  FOR UPDATE"
             );
@@ -72,12 +70,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             }
 
             $update = $conn->prepare(
-                "UPDATE users SET password = ? WHERE user_id = ? AND status = 'active'"
+                "UPDATE nguoi_dung SET mat_khau = ? WHERE ma_nguoi_dung = ? AND trang_thai = 'active'"
             );
             $update->execute([password_hash($password, PASSWORD_DEFAULT), (int)$userId]);
 
             $delete = $conn->prepare(
-                "DELETE FROM password_reset_tokens WHERE user_id = ? AND token_hash = ?"
+                "DELETE FROM ma_dat_lai_mat_khau WHERE ma_nguoi_dung = ? AND ma_bam_token = ?"
             );
             $delete->execute([(int)$userId, $tokenHash]);
 
@@ -113,7 +111,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/css/auth.css?v=<?= filemtime(__DIR__ . '/../assets/css/auth.css') ?>">
+    <link rel="stylesheet" href="../assets/css/auth.css?v=<?= filemtime(dirname(__DIR__) . '/assets/css/auth.css') ?>">
 </head>
 <body>
 <main class="recovery-page">
@@ -159,7 +157,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <a class="btn-back" href="login.php"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Quay lại đăng nhập</a>
     </section>
 </main>
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require dirname(__DIR__) . '/includes/footer.php'; ?>
 <script>
 document.querySelectorAll("[data-toggle]").forEach(function (button) {
     button.addEventListener("click", function () {

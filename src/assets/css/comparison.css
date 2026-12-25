@@ -205,15 +205,24 @@ html.dark-mode .compare-page {
 
 .compare-slot.is-filled {
     border-style: solid;
-    border-color: var(--compare-border);
-    background: var(--compare-surface);
+    border-color: #cbd5e1;
+    background: #ffffff;
+}
+
+html.dark-mode .compare-slot.is-filled {
+    border-color: #334155;
+    background: #161d27;
 }
 
 .compare-slot-number {
-    color: var(--compare-blue);
+    color: #1557a6;
     font-size: 11px;
     font-weight: 800;
     letter-spacing: .8px;
+}
+
+html.dark-mode .compare-slot-number {
+    color: #93c5fd;
 }
 
 .compare-slot-content {
@@ -234,6 +243,8 @@ html.dark-mode .compare-page {
     flex: 0 0 auto;
     border-radius: 8px;
     object-fit: contain;
+    background: #ffffff;
+    padding: 4px;
 }
 
 .compare-slot-content strong {
@@ -241,7 +252,7 @@ html.dark-mode .compare-page {
     max-width: 100%;
     min-height: 2.9em;
     overflow: hidden;
-    color: var(--compare-text);
+    color: #0f172a;
     font-size: 13px;
     line-height: 1.45;
     overflow-wrap: anywhere;
@@ -249,11 +260,19 @@ html.dark-mode .compare-page {
     -webkit-line-clamp: 2;
 }
 
+html.dark-mode .compare-slot-content strong {
+    color: #f8fafc;
+}
+
 .compare-slot-price {
-    color: #ff8a80;
+    color: #dc2626;
     font-size: 14px;
     font-weight: 800;
     white-space: nowrap;
+}
+
+html.dark-mode .compare-slot-price {
+    color: #f87171;
 }
 
 .compare-slot-placeholder {
@@ -387,20 +406,22 @@ html.dark-mode .compare-page {
 .compare-table th,
 .compare-table td {
     min-width: 0;
-    padding: 13px 15px;
+    padding: 9px 12px;
     border-bottom: 1px solid var(--compare-border-soft);
     text-align: center;
     vertical-align: middle;
     font-size: 13px;
+    line-height: 1.35;
     overflow-wrap: anywhere;
 }
 
 .compare-table thead th {
     padding-top: 15px;
     padding-bottom: 15px;
-    background: var(--compare-table-head-bg);
-    color: var(--compare-blue);
-    font-size: 11px;
+    background: #1557A6;
+    color: #FFFFFF;
+    border-bottom: 1px solid #12488A;
+    font-size: 11.5px;
     font-weight: 800;
     letter-spacing: .45px;
 }
@@ -412,17 +433,21 @@ html.dark-mode .compare-page {
 }
 
 .compare-table tbody th {
-    background: var(--compare-criteria-bg);
-    color: var(--compare-criteria-text);
+    background: var(--compare-criteria-bg, #F8FAFC);
+    color: var(--compare-text, #0F172A);
+    border-bottom: 1px solid var(--compare-border-soft, #E2E8F0);
     font-weight: 700;
 }
 
 .compare-table tbody td {
-    background: var(--compare-row-bg);
+    background: var(--compare-surface, #FFFFFF);
+    color: var(--compare-text, #1E293B);
+    border-bottom: 1px solid var(--compare-border-soft, #E2E8F0);
 }
 
 .compare-table tbody tr:hover td {
-    background: var(--compare-row-hover-bg);
+    background: #F1F5F9;
+    color: #0F172A;
 }
 
 .compare-table tbody tr:last-child th,
@@ -431,21 +456,68 @@ html.dark-mode .compare-page {
 }
 
 .compare-table .compare-different th {
-    color: var(--compare-blue);
+    background: #EAF3FC;
+    color: #1557A6;
 }
 
 .compare-table .compare-different td {
-    background: var(--compare-row-diff-bg);
+    background: #F4F9FF;
+    color: #0F172A;
 }
 
 .compare-table tbody tr.compare-different:hover td {
-    background: var(--compare-row-diff-hover-bg);
+    background: #E5F0FC;
+    color: #0F172A;
+}
+
+html.dark-mode .compare-table thead th {
+    background: #182B45;
+    color: #F8FAFC;
+    border-bottom-color: #334155;
+}
+
+html.dark-mode .compare-table tbody th {
+    background: #192330;
+    color: #F1F5F9;
+    border-bottom-color: #303B49;
+}
+
+html.dark-mode .compare-table tbody td {
+    background: #161D27;
+    color: #E2E8F0;
+    border-bottom-color: #303B49;
+}
+
+html.dark-mode .compare-table tbody tr:hover td {
+    background: #1E293B;
+    color: #F8FAFC;
+}
+
+html.dark-mode .compare-table .compare-different th {
+    background: #1E3A5F;
+    color: #DBEAFE;
+}
+
+html.dark-mode .compare-table .compare-different td {
+    background: #172A45;
+    color: #F8FAFC;
+}
+
+html.dark-mode .compare-table tbody tr.compare-different:hover td {
+    background: #1F3758;
+    color: #FFFFFF;
 }
 
 .compare-table td.compare-best {
     background: var(--compare-best-bg);
     color: var(--compare-best-text);
     font-weight: 800;
+}
+
+.compare-table tbody tr:hover td.compare-best,
+.compare-table tbody tr.compare-different:hover td.compare-best {
+    background: var(--compare-best-bg);
+    color: var(--compare-best-text);
 }
 
 .compare-table tbody tr[hidden] {
@@ -459,27 +531,46 @@ html.dark-mode .compare-page {
     margin: 0 auto;
     border-radius: 7px;
     object-fit: contain;
+    background: #FFFFFF;
+    padding: 4px;
 }
 
 .compare-product-name {
-    color: var(--compare-blue);
+    color: #1557A6;
     font-weight: 700;
+}
+
+html.dark-mode .compare-product-name {
+    color: #93C5FD;
 }
 
 .compare-product-name:hover,
 .compare-detail-link:hover {
-    color: #9ccaff;
+    color: #1D4ED8;
     text-decoration: underline;
 }
 
+html.dark-mode .compare-product-name:hover,
+html.dark-mode .compare-detail-link:hover {
+    color: #BFDBFE;
+}
+
 .compare-stock-in {
-    color: #56d68b;
+    color: #15803D;
     font-weight: 700;
 }
 
+html.dark-mode .compare-stock-in {
+    color: #4ADE80;
+}
+
 .compare-stock-out {
-    color: var(--compare-price-text);
+    color: #DC2626;
     font-weight: 700;
+}
+
+html.dark-mode .compare-stock-out {
+    color: #F87171;
 }
 
 .compare-action-row td {
@@ -489,8 +580,26 @@ html.dark-mode .compare-page {
 .compare-detail-link {
     display: block;
     margin-bottom: 9px;
-    color: var(--compare-blue);
+    color: #1557A6;
     font-weight: 700;
+}
+
+html.dark-mode .compare-detail-link {
+    color: #93C5FD;
+}
+
+.compare-clear:disabled {
+    opacity: 1;
+    background: #F1F5F9;
+    border-color: #CBD5E1;
+    color: #475569;
+    cursor: not-allowed;
+}
+
+html.dark-mode .compare-clear:disabled {
+    background: #1E293B;
+    border-color: #334155;
+    color: #94A3B8;
 }
 
 .compare-cart-form {
@@ -666,6 +775,9 @@ html.dark-mode .compare-modal {
 }
 
 .compare-search-results {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
     overflow-y: auto;
     padding-top: 10px;
     scrollbar-width: thin;
@@ -678,24 +790,40 @@ html.dark-mode .compare-modal {
     grid-template-columns: 56px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    padding: 10px 8px;
-    border: 0;
-    border-bottom: 1px solid var(--modal-border-soft);
-    border-radius: 8px;
-    background: transparent;
+    padding: 12px 14px;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    background: #FFFFFF;
     color: var(--modal-text);
     text-align: left;
     cursor: pointer;
-    transition: background-color .15s ease;
+    box-sizing: border-box;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .compare-search-item:hover:not(:disabled) {
-    background: var(--modal-hover);
+    background: #F1F5F9;
+    border-color: #CBD5E1;
+}
+
+.compare-search-item:focus-visible {
+    outline: 2px solid #3B82F6;
+    outline-offset: 2px;
 }
 
 .compare-search-item:disabled {
-    opacity: .55;
-    cursor: not-allowed;
+    opacity: 1;
+    cursor: default;
+}
+
+html.dark-mode .compare-search-item {
+    background: #1C2230;
+    border-color: #3B4557;
+}
+
+html.dark-mode .compare-search-item:hover:not(:disabled) {
+    background: #252E3F;
+    border-color: #4B5563;
 }
 
 .compare-search-item img {
@@ -707,19 +835,60 @@ html.dark-mode .compare-modal {
 .compare-search-item strong {
     display: block;
     color: var(--modal-text);
-    font-size: 13px;
+    font-size: 13.5px;
     overflow-wrap: anywhere;
 }
 
 .compare-search-item small {
-    color: #ff9a91;
+    color: #DC2626;
     font-weight: 700;
 }
 
+html.dark-mode .compare-search-item small {
+    color: #FCA5A5;
+}
+
 .compare-search-item em {
-    color: var(--compare-muted);
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #2563EB;
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 9px 20px;
+    border-radius: 8px;
+    min-width: 76px;
+    min-height: 38px;
+    box-sizing: border-box;
     font-style: normal;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.compare-search-item:hover:not(:disabled) em {
+    background: #1D4ED8;
+}
+
+.compare-search-item:active:not(:disabled) em {
+    background: #1E40AF;
+}
+
+.compare-search-item:disabled em {
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #10B981;
+    border-radius: 7px;
+    padding: 7px 14px;
+    min-height: 34px;
+    font-size: 13px;
+    cursor: default;
+}
+
+html.dark-mode .compare-search-item:disabled em {
+    background: #173B32;
+    color: #6EE7B7;
+    border-color: #10B981;
 }
 
 .compare-search-status {
@@ -736,16 +905,23 @@ html.dark-mode .compare-modal {
     z-index: 1300;
     max-width: min(400px, calc(100% - 40px));
     padding: 12px 16px;
-    border: 1px solid #3c526b;
+    border: 1px solid #cbd5e1;
     border-radius: 9px;
-    background: #1c2532;
-    color: var(--compare-text);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
     font-size: 13px;
     opacity: 0;
     pointer-events: none;
     transform: translateY(10px);
     transition: opacity .2s, transform .2s;
+}
+
+html.dark-mode .compare-toast {
+    border-color: #3c526b;
+    background: #1c2532;
+    color: #f8fafc;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
 }
 
 .compare-toast.is-visible {
@@ -754,8 +930,9 @@ html.dark-mode .compare-modal {
 }
 
 .compare-toast.is-error {
-    border-color: #85464b;
-    background: #49232a;
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
 }
 
 .compare-add-btn {
@@ -912,8 +1089,9 @@ html.dark-mode .compare-add-btn {
     }
 
     .compare-toast {
-        right: 11px;
-        bottom: 11px;
+        right: 12px;
+        bottom: 90px;
+        z-index: 1400;
     }
 }
 

@@ -2542,13 +2542,15 @@ html.dark-mode .nh-col-divider {
     cursor: default;
 }
 
-.pc-arrow-left  { margin-right: 10px; }
-.pc-arrow-right { margin-left:  10px; }
+.pc-arrow-left  { margin-right: 12px; }
+.pc-arrow-right { margin-left:  12px; }
 
 /* ── Viewport – ẩn overflow ─────────────────────── */
 .pc-carousel-viewport {
-    flex: 1;
+    flex: 1 1 0%;
+    min-width: 0;
     overflow: hidden;
+    padding: 4px 2px 8px;
 }
 
 /* ── Track – hàng ngang các thẻ ─────────────────── */
@@ -2565,6 +2567,7 @@ html.dark-mode .nh-col-divider {
 
 .pc-card {
     flex-shrink: 0;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     background: #fff;
@@ -4833,12 +4836,12 @@ html.dark-mode .nh-bottom-nav a.is-active::before {
     box-shadow: 0 10px 28px rgba(28,67,120,.13);
 }
 
-/* Vung anh: tang chieu cao de linh kien hien thi lon hon */
+/* Vung anh: kich thuoc gon gang, can doi */
 .pc-card-media {
-    height: 200px;
-    margin: 12px 12px 0;
+    height: 170px;
+    margin: 10px 10px 0;
     border-radius: 10px;
-    padding: 16px;
+    padding: 12px;
     background: #fafcff;
 }
 
@@ -4874,10 +4877,18 @@ html.dark-mode .nh-bottom-nav a.is-active::before {
     font-size: 12px;
 }
 
-/* Meta row (con hang / bao hanh) */
+/* Meta row (con hang / bao hanh / da ban) */
 .pc-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
     margin-bottom: 8px;
     font-size: 11.5px;
+    line-height: 1.35;
+}
+.pc-meta-row > * {
+    white-space: nowrap;
 }
 
 /* Nut them gio hang */
@@ -5652,4 +5663,641 @@ html.dark-mode .btn-back {
 html.dark-mode .btn-back:hover {
     background: #1D4ED8;
     color: #FFFFFF !important;
+}
+
+/* ══ Dark Mode Contrast Fixes (Customer Pages) ══ */
+html.dark-mode nav.nh-bottom-nav a.is-active {
+    background: #2563eb;
+    color: #f8fafc;
+}
+html.dark-mode nav.nh-bottom-nav a.is-active svg {
+    stroke: #f8fafc;
+}
+
+/* Filter modal (products.php) */
+html.dark-mode .filter-dropdown .filter-close-btn {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+}
+html.dark-mode .filter-dropdown .filter-close-btn:hover {
+    background: #334155;
+    color: #f8fafc;
+}
+html.dark-mode .filter-dropdown .fd-reset {
+    background: #1e293b;
+    color: #93c5fd;
+    border: 1px solid #334155;
+}
+html.dark-mode .filter-dropdown .fd-reset:hover {
+    background: #334155;
+    color: #dbeafe;
+}
+html.dark-mode .filter-dropdown .pr-slider {
+    background: #475569;
+}
+
+/* Product detail page */
+html.dark-mode .dp-breadcrumb span {
+    color: #cbd5e1;
+}
+html.dark-mode .dp-badge-stock {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+}
+html.dark-mode .dp-badge-stock.in {
+    background: rgba(22, 163, 74, 0.2);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+}
+html.dark-mode .pc-btn-detail {
+    background: #1e293b;
+    color: #93c5fd;
+    border: 1px solid #334155;
+}
+html.dark-mode .pc-btn-detail:hover {
+    background: #2563eb;
+    color: #f8fafc;
+}
+
+/* ══ Dark Mode Contrast Fixes (Cart Page & Shared Inputs) ══ */
+html.dark-mode input,
+html.dark-mode textarea,
+html.dark-mode select {
+    color: #F1F5F9;
+    background-color: #0F172A;
+    border-color: #334155;
+}
+html.dark-mode input::placeholder,
+html.dark-mode textarea::placeholder {
+    color: #94A3B8;
+    opacity: 1;
+}
+
+/* Cart summary, meta, buttons */
+html.dark-mode .cart-page,
+html.dark-mode .cart-summary,
+html.dark-mode .cart-card,
+html.dark-mode .cart-item {
+    color: #F1F5F9;
+}
+html.dark-mode .cart-summary .summary-row,
+html.dark-mode .cart-summary p,
+html.dark-mode .cart-item-meta,
+html.dark-mode .cart-warranty,
+html.dark-mode .cart-payment-info,
+html.dark-mode .cart-note-label {
+    color: #CBD5E1;
+}
+html.dark-mode .cart-summary .summary-total,
+html.dark-mode .cart-item-price,
+html.dark-mode .cart-total-price {
+    color: #60A5FA;
+}
+html.dark-mode .cart-btn-checkout,
+html.dark-mode .btn-checkout {
+    background-color: #2563EB;
+    color: #FFFFFF;
+    opacity: 1;
+}
+html.dark-mode .cart-btn-checkout:disabled,
+html.dark-mode .btn-checkout:disabled,
+html.dark-mode button:disabled {
+    background-color: #1E293B;
+    color: #94A3B8;
+    border-color: #334155;
+    opacity: 0.9;
+    cursor: not-allowed;
+}
+html.dark-mode .cart-btn-continue,
+html.dark-mode .btn-continue {
+    background-color: #1E293B;
+    color: #E2E8F0;
+    border: 1px solid #334155;
+}
+html.dark-mode .cart-btn-continue:hover,
+html.dark-mode .btn-continue:hover {
+    background-color: #334155;
+    color: #FFFFFF;
+}
+
+.order-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 12px;
+    line-height: 1.25;
+    font-weight: 700;
+    white-space: nowrap;
+    opacity: 1;
+}
+
+.order-status-badge--pending {
+    color: #854d0e;
+    background: #fef3c7;
+}
+
+.order-status-badge--confirmed {
+    color: #1e40af;
+    background: #dbeafe;
+}
+
+.order-status-badge--preparing,
+.order-status-badge--processing {
+    color: #3730a3;
+    background: #e0e7ff;
+}
+
+.order-status-badge--shipping {
+    color: #155e75;
+    background: #cffafe;
+}
+
+.order-status-badge--completed,
+.order-status-badge--delivered {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.order-status-badge--cancelled,
+.order-status-badge--failed {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.order-status-badge--other {
+    color: #334155;
+    background: #e2e8f0;
+}
+
+html.dark-mode .order-status-badge--pending {
+    color: #facc15;
+    background: #422f0b;
+}
+
+html.dark-mode .order-status-badge--confirmed {
+    color: #60a5fa;
+    background: #172f50;
+}
+
+html.dark-mode .order-status-badge--preparing,
+html.dark-mode .order-status-badge--processing {
+    color: #c4b5fd;
+    background: #312e81;
+}
+
+html.dark-mode .order-status-badge--shipping {
+    color: #5eead4;
+    background: #134e4a;
+}
+
+html.dark-mode .order-status-badge--completed,
+html.dark-mode .order-status-badge--delivered {
+    color: #4ade80;
+    background: #123b2a;
+}
+
+html.dark-mode .order-status-badge--cancelled,
+html.dark-mode .order-status-badge--failed {
+    color: #f87171;
+    background: #451a1a;
+}
+
+html.dark-mode .order-status-badge--other {
+    color: #e2e8f0;
+    background: #334155;
+}
+
+/* ══ Dark Mode Contrast Fixes (Checkout Success Page) ══ */
+.est-cancelled-box { padding: 14px 16px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; margin-bottom: 18px; font-weight: 600; }
+.est-delivery-box { padding: 16px 18px; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; margin-bottom: 18px; }
+.est-delivery-title { display: flex; align-items: center; gap: 10px; color: #1d4ed8; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.est-delivery-done { margin: 0; font-weight: 700; color: #15803d; }
+.est-delivery-date { margin: 0 0 4px; font-weight: 700; color: #0f172a; }
+.est-delivery-note { margin: 0; font-size: 12.5px; color: #64748b; }
+
+html.dark-mode .success-details {
+    background: #171F2B;
+    border: 1px solid #334155;
+    color: #CBD5E1;
+}
+html.dark-mode .success-details p { color: #CBD5E1; }
+html.dark-mode .success-details strong { color: #F1F5F9; }
+html.dark-mode .est-cancelled-box {
+    background: rgba(185, 28, 28, 0.2);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #FCA5A5;
+}
+html.dark-mode .est-delivery-box {
+    background: #171F2B;
+    border-color: #334155;
+}
+html.dark-mode .est-delivery-title { color: #60A5FA; }
+html.dark-mode .est-delivery-done { color: #4ADE80; }
+html.dark-mode .est-delivery-date { color: #F1F5F9; }
+html.dark-mode .est-delivery-note { color: #94A3B8; }
+html.dark-mode .checkout-item {
+    border-bottom-color: #334155;
+}
+html.dark-mode .checkout-item-name { color: #F1F5F9; }
+html.dark-mode .checkout-muted { color: #CBD5E1; }
+html.dark-mode .checkout-item-price { color: #60A5FA; }
+html.dark-mode .checkout-total {
+    border-top-color: #334155;
+    color: #F1F5F9;
+}
+html.dark-mode .checkout-total strong { color: #60A5FA; }
+html.dark-mode .checkout-button,
+html.dark-mode a.checkout-button,
+html.dark-mode .checkout-button:visited {
+    background: #2563EB;
+    color: #FFFFFF;
+    opacity: 1;
+}
+html.dark-mode .checkout-button:hover,
+html.dark-mode .checkout-button:focus-visible {
+    background: #1D4ED8;
+    color: #FFFFFF;
+    opacity: 1;
+}
+html.dark-mode .checkout-button:disabled,
+html.dark-mode .checkout-button[aria-disabled="true"] {
+    background: #1E293B;
+    color: #CBD5E1;
+    opacity: 0.9;
+}
+
+/* ══ Unified Theme Variables (Light & Dark Mode) ══ */
+:root {
+    --cs-bg: #F8FAFC;
+    --cs-surface: #FFFFFF;
+    --cs-surface-2: #F1F5F9;
+    --cs-border: #CBD5E1;
+    --cs-heading: #172554;
+    --cs-text: #1E293B;
+    --cs-text-secondary: #475569;
+    --cs-text-muted: #64748B;
+    --cs-link: #2563EB;
+    --cs-primary: #2563EB;
+    --cs-primary-hover: #1D4ED8;
+    --cs-success-bg: #DCFCE7;
+    --cs-success-text: #166534;
+    --cs-warn-bg: #FEF3C7;
+    --cs-warn-text: #92400E;
+    --cs-error-bg: #FEE2E2;
+    --cs-error-text: #991B1B;
+    --cs-info-bg: #DBEAFE;
+    --cs-info-text: #1E40AF;
+}
+
+html.dark-mode {
+    --cs-bg: #0F111B;
+    --cs-surface: #161D27;
+    --cs-surface-2: #1E293B;
+    --cs-border: #334155;
+    --cs-heading: #FFFFFF;
+    --cs-text: #F1F5F9;
+    --cs-text-secondary: #CBD5E1;
+    --cs-text-muted: #94A3B8;
+    --cs-link: #60A5FA;
+    --cs-primary: #2563EB;
+    --cs-primary-hover: #1D4ED8;
+    --cs-success-bg: #14532D;
+    --cs-success-text: #BBF7D0;
+    --cs-warn-bg: #78350F;
+    --cs-warn-text: #FDE68A;
+    --cs-error-bg: #7F1D1D;
+    --cs-error-text: #FCA5A5;
+    --cs-info-bg: #1E3A5F;
+    --cs-info-text: #93C5FD;
+}
+
+/* ══ Dark Mode Contrast Fixes (Blue Buttons: my-orders.php & product-detail.php) ══ */
+html.dark-mode .pc-btn-detail,
+html.dark-mode a.pc-btn-detail,
+html.dark-mode .pc-btn-detail:visited,
+html.dark-mode .mo-btn-detail,
+html.dark-mode a.mo-btn-detail,
+html.dark-mode .mo-btn-primary,
+html.dark-mode a.btn-primary,
+html.dark-mode .btn-primary,
+html.dark-mode .btn-view-detail {
+    background: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+html.dark-mode .pc-btn-detail:hover,
+html.dark-mode a.pc-btn-detail:hover,
+html.dark-mode .mo-btn-detail:hover,
+html.dark-mode a.mo-btn-detail:hover,
+html.dark-mode .mo-btn-primary:hover,
+html.dark-mode a.btn-primary:hover,
+html.dark-mode .btn-primary:hover,
+html.dark-mode .btn-view-detail:hover {
+    background: #1D4ED8;
+    border-color: #1D4ED8;
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+html.dark-mode .mo-btn-detail:disabled,
+html.dark-mode .pc-btn-detail:disabled,
+html.dark-mode .btn-primary:disabled {
+    background: #1E293B;
+    border-color: #334155;
+    color: #CBD5E1 !important;
+    opacity: 0.9;
+}
+
+/* ══ UX Audit Top Fixes (Logo STORE, Share Modal, Hero Scrim, Mobile Support Spacing) ══ */
+html {
+    color-scheme: light;
+    --cs-brand-primary: #1557A6;
+    --cs-brand-secondary: #2878D0;
+    --cs-brand-light: #EAF3FC;
+    --cs-brand-navy: #182B45;
+    --cs-brand-accent: #FFC928;
+}
+html.dark-mode {
+    color-scheme: dark;
+}
+html.dark-mode .nh-logo-text small {
+    color: #93C5FD;
+}
+
+/* Fix Dark Mode Toggle icon contrast */
+html.dark-mode #nh-dark-toggle,
+html.dark-mode .nh-dark-toggle {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #FFC928 !important;
+}
+html.dark-mode #nh-dark-toggle svg,
+html.dark-mode .nh-dark-toggle svg {
+    color: #FFC928 !important;
+    stroke: #FFC928 !important;
+}
+html.dark-mode #nh-dark-toggle:hover,
+html.dark-mode .nh-dark-toggle:hover {
+    background: #283548 !important;
+    border-color: #60A5FA !important;
+    color: #FDE047 !important;
+}
+
+/* Fix narrow-desktop (801px-1120px) navbar search/category overlap */
+@media (min-width: 801px) and (max-width: 1120px) {
+    .nh-inner { gap: 6px; padding: 0 12px; }
+    .nh-inner-menu { gap: 6px; }
+    .nh-search { min-width: 170px; max-width: 280px; margin: 0 2px; padding-left: 10px; }
+    .nh-search input { font-size: 13.5px; }
+    .nh-search button { padding: 0 11px; font-size: 13px; }
+    .nh-nav-btn, .nh-icon-btn, .nh-cart-btn { padding: 0 10px; font-size: 13px; gap: 5px; }
+}
+
+/* Fix 390px Mobile Bottom Nav active pill in Dark Mode */
+html.dark-mode .nh-bottom-nav a.is-active {
+    color: #FFFFFF !important;
+}
+html.dark-mode .nh-bottom-nav a.is-active::before {
+    background: #2563EB !important;
+}
+html.dark-mode .nh-bottom-nav a.is-active svg {
+    stroke: #FFFFFF !important;
+    color: #FFFFFF !important;
+}
+
+/* Fix Product Detail Share Modal in Dark Mode (target .dp-share-dialog, NOT backdrop) */
+html.dark-mode .dp-share-modal {
+    background: rgba(2, 6, 23, 0.72) !important;
+    border: none !important;
+}
+html.dark-mode .dp-share-dialog,
+html.dark-mode .dp-share-panel,
+html.dark-mode .share-modal-content {
+    background: #161D27 !important;
+    border: 1px solid #334155 !important;
+    color: #F1F5F9 !important;
+}
+html.dark-mode .dp-share-dialog h2,
+html.dark-mode .dp-share-modal h2,
+html.dark-mode .dp-share-modal h3,
+html.dark-mode .dp-share-panel h2,
+html.dark-mode .dp-share-panel h3 {
+    color: #FFFFFF !important;
+}
+html.dark-mode .dp-share-dialog p {
+    color: #CBD5E1 !important;
+}
+html.dark-mode .dp-share-url {
+    background: #0F141B !important;
+    border-color: #334155 !important;
+    color: #F1F5F9 !important;
+}
+html.dark-mode .dp-share-close {
+    background: #1E293B !important;
+    color: #E2E8F0 !important;
+}
+html.dark-mode .dp-share-close:hover {
+    background: #334155 !important;
+    color: #FFFFFF !important;
+}
+html.dark-mode .dp-badge-sold,
+html.dark-mode .dp-badge-stock.in {
+    border: 1px solid #334155;
+}
+html.dark-mode .dp-badge-sold {
+    background: #1E293B !important;
+    color: #E2E8F0 !important;
+}
+html.dark-mode .dp-specs-heading {
+    color: #E2E8F0 !important;
+}
+
+/* Fix Dark Mode disabled buttons (Out-of-stock "Hết hàng") */
+html.dark-mode .pc-btn-cart:disabled,
+html.dark-mode .compare-add-btn:disabled {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #CBD5E1 !important;
+    opacity: 1 !important;
+}
+
+/* Fix Dark Mode on Products Catalog (toolbar, mobile controls, filter modal, sort sheet, list-view CTA) */
+html.dark-mode .catalog-page {
+    background: #0D1117;
+    color: #E2E8F0;
+}
+html.dark-mode .catalog-heading h1 {
+    color: #FFFFFF;
+}
+html.dark-mode .catalog-heading p,
+html.dark-mode .breadcrumb,
+html.dark-mode .result-count,
+html.dark-mode .toolbar-right {
+    color: #CBD5E1;
+}
+html.dark-mode .result-count strong {
+    color: #FFFFFF;
+}
+html.dark-mode .catalog-toolbar,
+html.dark-mode .filter-dropdown,
+html.dark-mode .sort-sheet,
+html.dark-mode .catalog-empty {
+    background: #161D27 !important;
+    border-color: #303B49 !important;
+    color: #F1F5F9 !important;
+}
+html.dark-mode .sort-select,
+html.dark-mode .fd-input,
+html.dark-mode .fd-select,
+html.dark-mode .fd-reset,
+html.dark-mode .btn-filter,
+html.dark-mode .sort-open-btn,
+html.dark-mode .view-toggle,
+html.dark-mode .sort-option {
+    background: #0F141B !important;
+    border-color: #334155 !important;
+    color: #F1F5F9 !important;
+}
+html.dark-mode .btn-filter {
+    background: #2563EB !important;
+    border-color: #2563EB !important;
+    color: #FFFFFF !important;
+}
+html.dark-mode .view-toggle a {
+    color: #CBD5E1 !important;
+}
+html.dark-mode .view-toggle a.is-active {
+    background: #2563EB !important;
+    color: #FFFFFF !important;
+}
+html.dark-mode .sort-sheet-header {
+    border-color: #303B49 !important;
+}
+html.dark-mode .sort-sheet-header h2,
+html.dark-mode .sort-sheet-close,
+html.dark-mode .filter-dropdown-header h3 {
+    color: #FFFFFF !important;
+}
+html.dark-mode .filter-close-btn {
+    background: #1E293B !important;
+    color: #E2E8F0 !important;
+}
+html.dark-mode .fd-label {
+    color: #CBD5E1 !important;
+}
+html.dark-mode .fd-stock-opt {
+    background: #0F141B !important;
+    border-color: #334155 !important;
+    color: #CBD5E1 !important;
+}
+html.dark-mode .fd-stock-opt.selected,
+html.dark-mode .fd-stock-opt:has(input:checked) {
+    background: #1E3A5F !important;
+    border-color: #60A5FA !important;
+    color: #FFFFFF !important;
+}
+html.dark-mode .sort-option[aria-pressed="true"] {
+    background: #1E3A5F !important;
+    color: #93C5FD !important;
+}
+html.dark-mode .pagination a,
+html.dark-mode .pagination span {
+    background: #161D27;
+    border-color: #303B49;
+    color: #E2E8F0;
+}
+html.dark-mode .pagination .current {
+    background: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+}
+html.dark-mode .product-grid--list .pc-btn-cart {
+    background: #2563EB !important;
+    border-color: #2563EB !important;
+    color: #FFFFFF !important;
+}
+html.dark-mode .product-grid--list .pc-stock {
+    background: #14532D !important;
+    border-color: #166534 !important;
+    color: #BBF7D0 !important;
+}
+html.dark-mode .product-grid--list .pc-stock--out {
+    background: #7F1D1D !important;
+    border-color: #991B1B !important;
+    color: #FCA5A5 !important;
+}
+html.dark-mode .product-grid--list .pc-warranty {
+    border-color: #334155 !important;
+    color: #93C5FD !important;
+}
+/* Price slider high contrast in Dark Mode */
+html.dark-mode .pr-track {
+    background: #475569 !important;
+}
+html.dark-mode .pr-fill {
+    background: #3B82F6 !important;
+}
+html.dark-mode .pr-range::-webkit-slider-thumb {
+    background: #FFFFFF !important;
+    border: 3px solid #60A5FA !important;
+    box-shadow: 0 0 0 2px #0F172A !important;
+}
+html.dark-mode .pr-range::-moz-range-thumb {
+    background: #FFFFFF !important;
+    border: 3px solid #60A5FA !important;
+    box-shadow: 0 0 0 2px #0F172A !important;
+}
+
+/* Fix Dark Mode on Checkout Page */
+html.dark-mode .checkout-page {
+    color: #F1F5F9;
+}
+html.dark-mode .checkout-title,
+html.dark-mode .checkout-card h2,
+html.dark-mode .checkout-item-name {
+    color: #FFFFFF !important;
+}
+html.dark-mode .checkout-subtitle,
+html.dark-mode .checkout-muted {
+    color: #CBD5E1 !important;
+}
+html.dark-mode .checkout-card,
+html.dark-mode .success-details {
+    background: #161D27 !important;
+    border-color: #303B49 !important;
+    color: #F1F5F9 !important;
+}
+html.dark-mode .checkout-field label {
+    color: #E2E8F0 !important;
+}
+html.dark-mode .checkout-field input:not([type="radio"]):not([type="checkbox"]),
+html.dark-mode .checkout-field select,
+html.dark-mode .checkout-field textarea {
+    background: #0F141B !important;
+    border-color: #334155 !important;
+    color: #F8FAFC !important;
+}
+html.dark-mode .checkout-item,
+html.dark-mode .checkout-total {
+    border-color: #303B49 !important;
+}
+html.dark-mode .checkout-item-price,
+html.dark-mode .checkout-total strong {
+    color: #60A5FA !important;
+}
+html.dark-mode .checkout-back {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+    color: #F1F5F9 !important;
+}
+
+@media (max-width: 768px) {
+    .site-main,
+    main {
+        padding-bottom: 84px;
+    }
 }

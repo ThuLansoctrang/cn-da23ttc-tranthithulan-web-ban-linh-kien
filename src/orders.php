@@ -1,11 +1,8 @@
 
 <?php
-session_start();
 require_once __DIR__ . "/../config/database.php";
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+
 
 function formatPrice($price) {
     return number_format((float)$price, 0, ",", ".") . " đ";
@@ -72,9 +69,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     } else {
         try {
             $check = $conn->prepare(
-                "SELECT order_id, status
-                 FROM orders
-                 WHERE order_id = ?
+                "SELECT ma_don_hang AS order_id, trang_thai AS status
+                 FROM don_hang
+                 WHERE ma_don_hang = ?
                  LIMIT 1"
             );
             $check->execute([$orderId]);
@@ -90,9 +87,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $error = "Đơn hàng đã hoàn thành không thể đổi trạng thái tại đây.";
             } else {
                 $update = $conn->prepare(
-                    "UPDATE orders
-                     SET status = ?
-                     WHERE order_id = ?"
+                    "UPDATE don_hang
+                     SET trang_thai = ?
+                     WHERE ma_don_hang = ?"
                 );
                 $update->execute([$newStatus, $orderId]);
 
@@ -124,26 +121,26 @@ $params = [];
 
 if ($keyword !== "") {
     if (ctype_digit($keyword)) {
-        $where[] = "(o.order_id = ? OR o.shipping_name LIKE ? OR o.shipping_phone LIKE ?)";
+        $where[] = "(o.ma_don_hang = ? OR o.ten_nguoi_nhan LIKE ? OR o.so_dien_thoai_nhan LIKE ?)";
         $params[] = (int)$keyword;
         $params[] = "%" . $keyword . "%";
         $params[] = "%" . $keyword . "%";
     } else {
-        $where[] = "(o.shipping_name LIKE ? OR o.shipping_phone LIKE ?)";
+        $where[] = "(o.ten_nguoi_nhan LIKE ? OR o.so_dien_thoai_nhan LIKE ?)";
         $params[] = "%" . $keyword . "%";
         $params[] = "%" . $keyword . "%";
     }
 }
 
 if ($filterStatus !== "") {
-    $where[] = "o.status = ?";
+    $where[] = "o.trang_thai = ?";
     $params[] = $filterStatus;
 }
 
 $whereSql = $where ? "WHERE " . implode(" AND ", $where) : "";
 
 // Đếm tổng số đơn hàng
-$countSql = "SELECT COUNT(*) FROM orders o $whereSql";
+$countSql = "SELECT COUNT(*) FROM don_hang o $whereSql";
 $countStmt = $conn->prepare($countSql);
 $countStmt->execute($params);
 $totalOrders = (int)$countStmt->fetchColumn();
@@ -155,21 +152,21 @@ $offset = ($page - 1) * $perPage;
 // Lấy danh sách đơn hàng
 $listSql = "
     SELECT
-        o.order_id,
-        o.user_id,
-        o.order_date,
-        o.total_amount,
-        o.status,
-        o.shipping_name,
-        o.shipping_phone,
+        o.ma_don_hang AS order_id,
+        o.ma_nguoi_dung AS user_id,
+        o.ngay_dat_hang AS order_date,
+        o.tong_tien AS total_amount,
+        o.trang_thai AS status,
+        o.ten_nguoi_nhan AS shipping_name,
+        o.so_dien_thoai_nhan AS shipping_phone,
         (
             SELECT COUNT(*)
-            FROM order_details od
-            WHERE od.order_id = o.order_id
+            FROM chi_tiet_don_hang od
+            WHERE od.ma_don_hang = o.ma_don_hang
         ) AS product_types
-    FROM orders o
+    FROM don_hang o
     $whereSql
-    ORDER BY o.order_date DESC, o.order_id DESC
+    ORDER BY o.ngay_dat_hang DESC, o.ma_don_hang DESC
     LIMIT $perPage OFFSET $offset
 ";
 
@@ -181,10 +178,10 @@ $orders = $listStmt->fetchAll();
 $statsStmt = $conn->query(
     "SELECT
         COUNT(*) AS total,
-        SUM(status = 'pending') AS pending,
-        SUM(status = 'shipping') AS shipping,
-        SUM(status = 'completed') AS completed
-     FROM orders"
+        SUM(trang_thai = 'pending') AS pending,
+        SUM(trang_thai = 'shipping') AS shipping,
+        SUM(trang_thai = 'completed') AS completed
+     FROM don_hang"
 );
 $stats = $statsStmt->fetch();
 

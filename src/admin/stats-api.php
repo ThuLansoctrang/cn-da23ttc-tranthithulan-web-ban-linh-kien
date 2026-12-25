@@ -6,13 +6,22 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/authorization.php';
 require_once __DIR__ . '/includes/stats_service.php';
 
-if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['admin', 'manager'], true)) {
+if (empty($_SESSION['user_id'])) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Bạn không có quyền truy cập thống kê.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$role = (string)($_SESSION['role'] ?? '');
+$uCheck = $conn->prepare('SELECT vai_tro AS role, trang_thai AS status FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1');
+$uCheck->execute([(int)$_SESSION['user_id']]);
+$uRow = $uCheck->fetch(PDO::FETCH_ASSOC);
+if (!$uRow || $uRow['status'] !== 'active' || !in_array($uRow['role'], ['admin', 'manager'], true)) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'Bạn không có quyền truy cập thống kê.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$_SESSION['role'] = $uRow['role'];
+$role = (string)$uRow['role'];
 $allowedGroups = cs_stats_allowed_groups($role);
 
 $group = trim($_GET['group'] ?? 'overview');

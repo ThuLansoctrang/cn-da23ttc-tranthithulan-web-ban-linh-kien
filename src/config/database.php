@@ -1,5 +1,6 @@
-
 <?php
+
+date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -20,6 +21,13 @@ if (!function_exists('app_url')) {
     function app_url(string $path = ''): string
     {
         return APP_BASE_URL . ltrim($path, '/');
+    }
+}
+
+if (!function_exists('e')) {
+    function e($value): string
+    {
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     }
 }
 

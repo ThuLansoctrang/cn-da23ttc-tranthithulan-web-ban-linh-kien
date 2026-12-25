@@ -1,8 +1,9 @@
 <?php
-require_once __DIR__ . "/config/database.php";
+require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/database.php';
 
-function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; }
+if (!function_exists('e')) {  }
+if (!function_exists('formatPrice')) { function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; } }
 function reviewNameInitials($name) {
     $words = preg_split('/\s+/u', trim((string)$name), -1, PREG_SPLIT_NO_EMPTY);
     if (!$words) return 'Khách hàng';
@@ -23,38 +24,51 @@ if (!$id || $id < 1) {
 } else {
     /* ── 2. Thông tin sản phẩm ──────────────────── */
     $stmt = $conn->prepare("
-        SELECT p.product_id, p.product_name, p.description,
-               p.price, p.sale_price, p.quantity, p.created_at,
-               c.category_id, c.category_name
-        FROM products p
-        INNER JOIN categories c ON p.category_id = c.category_id
-        WHERE p.product_id = :id AND p.status='active' AND c.status='active'
+        SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.mo_ta AS description,
+               p.gia_ban AS price, (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price, p.so_luong AS quantity, p.ngay_tao AS created_at,
+               c.ma_danh_muc AS category_id, c.ten_danh_muc AS category_name
+        FROM san_pham p
+        INNER JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+        WHERE p.ma_san_pham = :id AND p.trang_thai='active' AND c.trang_thai='active'
         LIMIT 1
     ");
     $stmt->execute([':id' => $id]);
     $product  = $stmt->fetch();
     $notFound = !$product;
 
+    $soldCount = 0;
+    if ($product) {
+        $soldStmt = $conn->prepare("
+            SELECT COALESCE(SUM(od.so_luong), 0)
+            FROM chi_tiet_don_hang od
+            INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+            WHERE od.ma_san_pham = :id
+              AND o.trang_thai IN ('completed', 'delivered')
+        ");
+        $soldStmt->execute([':id' => $id]);
+        $soldCount = (int)$soldStmt->fetchColumn();
+    }
+
     /* ── 3. Ảnh sản phẩm ────────────────────────── */
     if ($product) {
         $imgStmt = $conn->prepare("
-            SELECT image_url, is_primary FROM product_images
-            WHERE product_id = :id
-            ORDER BY is_primary DESC, image_id ASC
+            SELECT duong_dan_anh AS image_url, anh_chinh AS is_primary FROM hinh_anh_san_pham
+            WHERE ma_san_pham = :id
+            ORDER BY anh_chinh DESC, ma_hinh_anh ASC
         ");
         $imgStmt->execute([':id' => $id]);
         $images = $imgStmt->fetchAll();
     }
 
-    /* ── 3b. Thông số kỹ thuật từ product_specs ─── */
+    /* ── 3b. Thông số kỹ thuật từ thong_so_san_pham ─── */
     $productSpecs = [];
     if ($product) {
         try {
             $specStmt = $conn->prepare("
-                SELECT spec_name, spec_value
-                FROM product_specs
-                WHERE product_id = :id
-                ORDER BY sort_order ASC, spec_id ASC
+                SELECT ten_thong_so AS spec_name, gia_tri_thong_so AS spec_value
+                FROM thong_so_san_pham
+                WHERE ma_san_pham = :id
+                ORDER BY thu_tu_hien_thi ASC, ma_thong_so ASC
             ");
             $specStmt->execute([':id' => $id]);
             $productSpecs = $specStmt->fetchAll();
@@ -68,16 +82,16 @@ if (!$id || $id < 1) {
 $relatedProducts = [];
 if (!$notFound && $product) {
     $relStmt = $conn->prepare("
-        SELECT p.product_id, p.product_name, p.price, p.sale_price, p.quantity,
-               c.category_name,
-               (SELECT pi.image_url FROM product_images pi
-                WHERE pi.product_id = p.product_id
-                ORDER BY pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS image_url
-        FROM products p
-        INNER JOIN categories c ON p.category_id = c.category_id
-        WHERE p.category_id = :cat AND p.product_id <> :pid
-          AND p.status='active' AND c.status='active'
-        ORDER BY p.created_at DESC LIMIT 8
+        SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.gia_ban AS price, (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price, p.so_luong AS quantity,
+               c.ten_danh_muc AS category_name,
+               (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi
+                WHERE pi.ma_san_pham = p.ma_san_pham
+                ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS image_url
+        FROM san_pham p
+        INNER JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+        WHERE p.ma_danh_muc = :cat AND p.ma_san_pham <> :pid
+          AND p.trang_thai='active' AND c.trang_thai='active'
+        ORDER BY p.ngay_tao DESC LIMIT 8
     ");
     $relStmt->execute([':cat' => $product['category_id'], ':pid' => $product['product_id']]);
     $relatedProducts = $relStmt->fetchAll();
@@ -101,14 +115,14 @@ if (!$notFound && !empty($_SESSION['viewed'])) {
     if (!empty($recentIds)) {
         $ph = implode(',', array_fill(0, count($recentIds), '?'));
         $recStmt = $conn->prepare("
-            SELECT p.product_id, p.product_name, p.price, p.sale_price, p.quantity,
-                   c.category_name,
-                   (SELECT pi.image_url FROM product_images pi
-                    WHERE pi.product_id = p.product_id
-                    ORDER BY pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS image_url
-            FROM products p
-            INNER JOIN categories c ON p.category_id = c.category_id
-            WHERE p.product_id IN ($ph) AND p.status='active'
+            SELECT p.ma_san_pham AS product_id, p.ten_san_pham AS product_name, p.gia_ban AS price, (SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1) AS sale_price, p.so_luong AS quantity,
+                   c.ten_danh_muc AS category_name,
+                   (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi
+                    WHERE pi.ma_san_pham = p.ma_san_pham
+                    ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS image_url
+            FROM san_pham p
+            INNER JOIN danh_muc c ON p.ma_danh_muc = c.ma_danh_muc
+            WHERE p.ma_san_pham IN ($ph) AND p.trang_thai='active'
         ");
         $recStmt->execute($recentIds);
         $recentProducts = $recStmt->fetchAll();
@@ -123,11 +137,11 @@ $reviewsPerPage = 5;
 $totalReviewPages = 1;
 if (!$notFound && $product) {
     $summaryStmt = $conn->prepare(
-        "SELECT COUNT(*) AS review_count, COALESCE(AVG(pr.rating), 0) AS average_rating
-         FROM product_reviews pr
-         INNER JOIN order_details od ON od.order_detail_id = pr.order_detail_id
-         INNER JOIN orders o ON o.order_id = od.order_id
-         WHERE od.product_id = ? AND pr.status = 'visible' AND o.status = 'completed'"
+        "SELECT COUNT(*) AS review_count, COALESCE(AVG(pr.so_sao), 0) AS average_rating
+         FROM danh_gia_san_pham pr
+         INNER JOIN chi_tiet_don_hang od ON od.ma_chi_tiet_don_hang = pr.ma_chi_tiet_don_hang
+         INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+         WHERE od.ma_san_pham = ? AND pr.trang_thai = 'visible' AND o.trang_thai = 'completed'"
     );
     $summaryStmt->execute([(int)$product['product_id']]);
     $reviewSummary = $summaryStmt->fetch() ?: $reviewSummary;
@@ -136,13 +150,13 @@ if (!$notFound && $product) {
     $reviewOffset = ($reviewPage - 1) * $reviewsPerPage;
 
     $reviewsStmt = $conn->prepare(
-        "SELECT pr.rating, pr.comment, pr.created_at, u.full_name
-         FROM product_reviews pr
-         INNER JOIN order_details od ON od.order_detail_id = pr.order_detail_id
-         INNER JOIN orders o ON o.order_id = od.order_id
-         INNER JOIN users u ON u.user_id = o.user_id
-         WHERE od.product_id = ? AND pr.status = 'visible' AND o.status = 'completed'
-         ORDER BY pr.created_at DESC, pr.review_id DESC
+        "SELECT pr.so_sao AS rating, pr.binh_luan AS comment, pr.ngay_tao AS created_at, u.ho_ten AS full_name
+         FROM danh_gia_san_pham pr
+         INNER JOIN chi_tiet_don_hang od ON od.ma_chi_tiet_don_hang = pr.ma_chi_tiet_don_hang
+         INNER JOIN don_hang o ON o.ma_don_hang = od.ma_don_hang
+         INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = o.ma_nguoi_dung
+         WHERE od.ma_san_pham = ? AND pr.trang_thai = 'visible' AND o.trang_thai = 'completed'
+         ORDER BY pr.ngay_tao DESC, pr.ma_danh_gia DESC
          LIMIT $reviewsPerPage OFFSET $reviewOffset"
     );
     $reviewsStmt->execute([(int)$product['product_id']]);
@@ -402,6 +416,52 @@ if (!$notFound && $product) {
 
 /* ═══════ SẢN PHẨM LIÊN QUAN / ĐÃ XEM ═══════ */
 .dp-related-section { margin-top:28px; }
+.dp-related-section .pc-carousel-wrap { box-sizing:border-box; width:100%; max-width:100%; }
+.dp-related-section .pc-carousel-viewport { flex:1 1 auto; min-width:0; overflow:hidden; }
+.dp-related-section .pc-carousel-track { display:flex; gap:16px; }
+.dp-related-section .pc-carousel-track .pc-card {
+    box-sizing:border-box;
+    flex:0 0 calc((100% - 48px) / 4);
+    min-width:0;
+}
+@media (max-width:1024px) {
+    .dp-related-section .pc-carousel-track .pc-card { flex:0 0 calc((100% - 32px) / 3); }
+}
+@media (max-width:768px) {
+    .dp-related-section .pc-carousel-track .pc-card { flex:0 0 calc((100% - 16px) / 2); }
+}
+@media (max-width:480px) {
+    .dp-related-section .pc-carousel-track .pc-card { flex:0 0 100%; }
+}
+.dp-related-section .pc-actions { margin-top:auto; padding-top:10px; }
+.dp-related-section .pc-btn-detail {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    box-sizing:border-box;
+    background:#2563eb;
+    color:#ffffff;
+    border-radius:8px;
+    font-weight:600;
+    font-size:13.5px;
+    padding:10px 16px;
+    text-decoration:none;
+    cursor:pointer;
+    transition:all 0.2s ease;
+}
+.dp-related-section .pc-btn-detail:hover {
+    background:#1d4ed8;
+    color:#ffffff;
+    transform:translateY(-1px);
+}
+html.dark-mode .dp-related-section .pc-btn-detail {
+    background:#3b82f6;
+    color:#ffffff;
+}
+html.dark-mode .dp-related-section .pc-btn-detail:hover {
+    background:#2563eb;
+}
 
 .dp-related-tabs {
     display:flex; gap:0;
@@ -718,7 +778,7 @@ require_once __DIR__ . '/includes/navbar.php';
         ?>
         <?php if (!empty($descLines)): ?>
         <div>
-            <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:8px;">THÔNG SỐ NỔI BẬT</div>
+            <div class="dp-specs-heading" style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:8px;">THÔNG SỐ NỔI BẬT</div>
             <div class="dp-specs-grid">
                 <?php foreach ($descLines as $line): ?>
                 <div class="dp-spec-item">
@@ -747,6 +807,7 @@ require_once __DIR__ . '/includes/navbar.php';
                 </div>
                 <?php if ($stockQty > 3): ?>
                     <span class="dp-badge-stock in">Còn <?= $stockQty ?> sản phẩm</span>
+                    <span class="dp-badge-stock" style="background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;">Đã bán: <?= (int)($soldCount ?? 0) >= 1000 ? str_replace('.', ',', rtrim(rtrim(number_format((int)$soldCount / 1000, 1, '.', ''), '0'), '.')) . 'k' : number_format((int)($soldCount ?? 0), 0, ',', '.') ?></span>
                 <?php else: ?>
                     <span class="dp-badge-stock low" style="background:#fef3c7;color:#d97706;">Chỉ còn <?= $stockQty ?> sản phẩm</span>
                 <?php endif; ?>
@@ -1253,3 +1314,4 @@ if (urlParams.has('review_page') || urlParams.has('review_id') || window.locatio
 <script src="assets/js/compare-button.js?v=1"></script>
 </body>
 </html>
+

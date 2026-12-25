@@ -1,8 +1,9 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../includes/authorization.php';
-function e($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/authorization.php';
+require_once dirname(__DIR__) . '/includes/activity_logger.php';
+if (!function_exists('e')) {  }
 require_roles($conn, ['admin', 'manager']);
 if(empty($_SESSION['csrf_token'])){$_SESSION['csrf_token']=bin2hex(random_bytes(32));}
 
@@ -13,9 +14,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!hash_equals($_SESSION['csrf_token'],$_POST['csrf_token']??'')){$msg='Phiên không hợp lệ.';$msgType='danger';}
     elseif(isset($_POST['delete_id'])){
         $id=(int)$_POST['delete_id'];
-        $used=$conn->prepare("SELECT 1 FROM products WHERE category_id=? LIMIT 1");$used->execute([$id]);
+        $used=$conn->prepare("SELECT 1 FROM san_pham WHERE ma_danh_muc=? LIMIT 1");$used->execute([$id]);
         if($used->fetch()){$msg='Danh mục đang có sản phẩm, không thể xóa.';$msgType='danger';}
-        else{$conn->prepare("DELETE FROM categories WHERE category_id=?")->execute([$id]);$msg='Đã xóa danh mục.';$msgType='success';}
+        else{
+            $oldCatStmt=$conn->prepare("SELECT ma_danh_muc, ten_danh_muc, mo_ta, trang_thai FROM danh_muc WHERE ma_danh_muc=?");
+            $oldCatStmt->execute([$id]);
+            $oldCat=$oldCatStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            $conn->prepare("DELETE FROM danh_muc WHERE ma_danh_muc=?")->execute([$id]);
+            if($oldCat){
+                log_activity($conn,'delete','danh_muc',$id,'Xóa danh mục: '.($oldCat['ten_danh_muc']??('#'.$id)),$oldCat,null);
+            }
+            $msg='Đã xóa danh mục.';$msgType='success';
+        }
     }elseif(isset($_POST['save_cat'])){
         $name=trim($_POST['category_name']??'');
         $desc=trim($_POST['description']??'');
@@ -23,19 +33,32 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $cid=(int)($_POST['category_id']??0);
         if($name===''){$msg='Tên danh mục không được trống.';$msgType='danger';}
         else{
-            if($cid>0){$conn->prepare("UPDATE categories SET category_name=?,description=?,status=? WHERE category_id=?")->execute([$name,$desc,$status,$cid]);$msg='Đã cập nhật danh mục.';$msgType='success';}
-            else{$conn->prepare("INSERT INTO categories(category_name,description,status)VALUES(?,?,?)")->execute([$name,$desc,$status]);$msg='Đã thêm danh mục.';$msgType='success';}
+            if($cid>0){
+                $oldCatStmt=$conn->prepare("SELECT ten_danh_muc, mo_ta, trang_thai FROM danh_muc WHERE ma_danh_muc=?");
+                $oldCatStmt->execute([$cid]);
+                $oldCat=$oldCatStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                $conn->prepare("UPDATE danh_muc SET ten_danh_muc=?,mo_ta=?,trang_thai=? WHERE ma_danh_muc=?")->execute([$name,$desc,$status,$cid]);
+                $newCat=['ten_danh_muc'=>$name,'mo_ta'=>$desc,'trang_thai'=>$status];
+                log_activity($conn,'update','danh_muc',$cid,'Cập nhật danh mục: '.$name,$oldCat,$newCat);
+                $msg='Đã cập nhật danh mục.';$msgType='success';
+            }
+            else{
+                $conn->prepare("INSERT INTO danh_muc(ten_danh_muc,mo_ta,trang_thai)VALUES(?,?,?)")->execute([$name,$desc,$status]);
+                $newCatId=(int)$conn->lastInsertId();
+                log_activity($conn,'create','danh_muc',$newCatId,'Thêm danh mục mới: '.$name,null,['ten_danh_muc'=>$name,'mo_ta'=>$desc,'trang_thai'=>$status]);
+                $msg='Đã thêm danh mục.';$msgType='success';
+            }
         }
     }
 }
 $editId=(int)($_GET['edit']??0);
-if($editId>0){$s=$conn->prepare("SELECT * FROM categories WHERE category_id=?");$s->execute([$editId]);$editCat=$s->fetch();}
+if($editId>0){$s=$conn->prepare("SELECT ma_danh_muc AS category_id, ten_danh_muc AS category_name, mo_ta AS description, trang_thai AS status, ngay_tao AS created_at FROM danh_muc WHERE ma_danh_muc=?");$s->execute([$editId]);$editCat=$s->fetch();}
 $searchQ = trim($_GET['q'] ?? '');
 $perPage = 10;
 $page = max(1, (int)($_GET['page'] ?? 1));
-$whereSql = $searchQ !== '' ? "WHERE c.category_name LIKE :q" : "";
+$whereSql = $searchQ !== '' ? "WHERE c.ten_danh_muc LIKE :q" : "";
 
-$cntStmt = $conn->prepare("SELECT COUNT(*) FROM categories c $whereSql");
+$cntStmt = $conn->prepare("SELECT COUNT(*) FROM danh_muc c $whereSql");
 if ($searchQ !== '') $cntStmt->bindValue(':q', '%' . $searchQ . '%', PDO::PARAM_STR);
 $cntStmt->execute();
 $totalCats = (int)$cntStmt->fetchColumn();
@@ -44,10 +67,11 @@ $page = min($page, $totalPages);
 $offset = ($page - 1) * $perPage;
 
 $catStmt = $conn->prepare("
-    SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.category_id) AS product_count
-    FROM categories c
+    SELECT c.ma_danh_muc AS category_id, c.ten_danh_muc AS category_name, c.mo_ta AS description, c.trang_thai AS status, c.ngay_tao AS created_at,
+           (SELECT COUNT(*) FROM san_pham p WHERE p.ma_danh_muc = c.ma_danh_muc) AS product_count
+    FROM danh_muc c
     $whereSql
-    ORDER BY c.category_id ASC
+    ORDER BY c.ma_danh_muc ASC
     LIMIT $perPage OFFSET $offset
 ");
 if ($searchQ !== '') $catStmt->bindValue(':q', '%' . $searchQ . '%', PDO::PARAM_STR);
@@ -62,7 +86,7 @@ $cats = $catStmt->fetchAll(PDO::FETCH_ASSOC);
 <link href="<?= app_url('assets/css/admin.css') ?>" rel="stylesheet">
 <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
 </head><body class="admin-body">
-<?php $pageHeading = 'Danh mục sản phẩm'; include __DIR__.'/includes/sidebar.php'; ?>
+<?php $pageHeading = 'Danh mục sản phẩm'; include dirname(__DIR__) . '/admin/includes/sidebar.php'; ?>
 
 <?php if($msg): ?>
 <div id="toast-msg" class="toast-msg toast-<?= e($msgType) ?>">

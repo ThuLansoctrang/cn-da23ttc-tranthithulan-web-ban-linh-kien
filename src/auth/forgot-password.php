@@ -1,10 +1,6 @@
 <?php
-session_start();
-require_once __DIR__ . "/../config/database.php";
-
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/mailer.php';
 
 if (!empty($_SESSION["user_id"])) {
     header("Location: ../index.php");
@@ -15,36 +11,9 @@ if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
 
-/**
- * Tạo mật khẩu ngẫu nhiên an toàn (10 ký tự: chữ hoa, chữ thường, số, ký tự đặc biệt)
- */
-function generate_secure_password(int $length = 10): string {
-    $uppercase = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    $lowercase = 'abcdefghijkmnpqrstuvwxyz';
-    $numbers   = '23456789';
-    $special   = '@#$%&*';
-
-    // Đảm bảo có đủ các loại ký tự
-    $chars = [
-        $uppercase[random_int(0, strlen($uppercase) - 1)],
-        $lowercase[random_int(0, strlen($lowercase) - 1)],
-        $numbers[random_int(0, strlen($numbers) - 1)],
-        $special[random_int(0, strlen($special) - 1)],
-    ];
-
-    $allChars = $uppercase . $lowercase . $numbers . $special;
-    for ($i = 4; $i < $length; $i++) {
-        $chars[] = $allChars[random_int(0, strlen($allChars) - 1)];
-    }
-
-    shuffle($chars);
-    return implode('', $chars);
-}
-
 $error = "";
+$success = "";
 $email = "";
-$generatedPassword = "";
-$accountUsername = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $emailInput = $_POST["email"] ?? "";
@@ -57,58 +26,41 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $error = "Vui lòng nhập địa chỉ email hợp lệ.";
     } else {
         try {
-            $conn->beginTransaction();
-
-            // 1. Kiểm tra tài khoản trong database
             $userStmt = $conn->prepare(
-                "SELECT user_id, username, full_name, email, status
-                 FROM users
-                 WHERE email = ? AND status = 'active'
-                 LIMIT 1
-                 FOR UPDATE"
+                "SELECT ma_nguoi_dung AS user_id, ho_ten AS full_name, email
+                 FROM nguoi_dung
+                 WHERE email = ? AND trang_thai = 'active'
+                 LIMIT 1"
             );
             $userStmt->execute([$email]);
             $user = $userStmt->fetch(PDO::FETCH_ASSOC);
 
-            if (!$user) {
-                $conn->commit();
-                $error = "Không tìm thấy tài khoản hoạt động nào liên kết với email này.";
-            } else {
+            if ($user) {
                 $userId = (int)$user["user_id"];
-                $accountUsername = $user["username"];
+                $tableExists = (bool)$conn->query("SHOW TABLES LIKE 'ma_dat_lai_mat_khau'")->fetchColumn();
+                if ($tableExists) {
+                    $rawToken = bin2hex(random_bytes(32));
+                    $tokenHash = hash("sha256", $rawToken);
 
-                // 2. Tạo mật khẩu mới ngẫu nhiên và an toàn
-                $newPassword = generate_secure_password(10);
-                $newPasswordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+                    $conn->prepare("DELETE FROM ma_dat_lai_mat_khau WHERE ma_nguoi_dung = ?")->execute([$userId]);
+                    $conn->prepare(
+                        "INSERT INTO ma_dat_lai_mat_khau (ma_nguoi_dung, ma_bam_token, ngay_het_han) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))"
+                    )->execute([$userId, $tokenHash]);
 
-                // 3. Cập nhật trực tiếp mật khẩu mới vào bảng users
-                $updateStmt = $conn->prepare(
-                    "UPDATE users SET password = ? WHERE user_id = ? AND status = 'active'"
-                );
-                $updateStmt->execute([$newPasswordHash, $userId]);
-
-                // 4. Xóa các token đặt lại cũ (nếu có)
-                try {
-                    $delStmt = $conn->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?");
-                    $delStmt->execute([$userId]);
-                } catch (Throwable $t) {
-                    // Bỏ qua nếu bảng chưa dùng
+                    $resetUrl = get_site_base_url() . '/auth/reset-password.php?token=' . urlencode($rawToken);
+                    $mailErr = null;
+                    send_password_reset_email($user["email"], (string)$user["full_name"], $resetUrl, $mailErr);
+                } else {
+                    log_mail_event('WARN', 'Password reset table ma_dat_lai_mat_khau does not exist', $email);
                 }
-
-                $conn->commit();
-
-                // Lưu lại mật khẩu để hiển thị cho người dùng sao chép
-                $generatedPassword = $newPassword;
-
-                // Tái tạo CSRF token mới
-                $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
             }
+
+            // Luôn trả thông báo chung để tránh lộ sự tồn tại của email và tuyệt đối không hiển thị mật khẩu trực tiếp
+            $success = "Nếu địa chỉ email tồn tại và đang hoạt động trong hệ thống, liên kết đặt lại mật khẩu (hiệu lực 1 giờ) đã được gửi tới hộp thư của bạn.";
+            $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
         } catch (Throwable $ex) {
-            if ($conn->inTransaction()) {
-                $conn->rollBack();
-            }
-            error_log("Lỗi tạo mật khẩu mới: " . $ex->getMessage());
-            $error = "Có lỗi xảy ra trong quá trình cấp lại mật khẩu. Vui lòng thử lại.";
+            error_log("Password reset request error: " . $ex->getMessage());
+            $error = "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau.";
         }
     }
 }
@@ -123,7 +75,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/css/auth.css?v=<?= filemtime(__DIR__ . '/../assets/css/auth.css') ?>">
+    <link rel="stylesheet" href="../assets/css/auth.css?v=<?= filemtime(dirname(__DIR__) . '/assets/css/auth.css') ?>">
     <style>
         .password-result-box {
             background: #f0fdf4;
@@ -190,6 +142,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             background: #0c4d8c;
         }
     </style>
+<style>
+main section form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+main section .btn-primary { width: 100%; }
+main section a[href*="login.php"] { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 0; }
+</style>
 </head>
 <body>
 <main class="recovery-page">
@@ -197,29 +154,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <p class="eyebrow">COMPUTER STORE</p>
         <h1 id="recovery-title">Quên mật khẩu?</h1>
 
-        <?php if ($generatedPassword !== ""): ?>
-            <div class="password-result-box">
-                <div style="font-size: 15px; font-weight: 600; color: #166534; margin-bottom: 6px;">
-                    ✓ Cấp lại mật khẩu thành công!
-                </div>
-                <div style="font-size: 13px; color: #374151;">
-                    Tài khoản: <strong><?= e($accountUsername) ?></strong> (<?= e($email) ?>)
-                </div>
-
-                <div class="password-display-wrapper">
-                    <span class="password-code" id="newPass"><?= e($generatedPassword) ?></span>
-                    <button type="button" class="btn-copy" id="btnCopy" onclick="copyPassword()">Sao chép</button>
-                </div>
-
-                <div class="password-alert-note">
-                    • <strong>Lưu ý:</strong> Vui lòng sao chép mật khẩu mới này để đăng nhập ngay.<br>
-                    • Sau khi đăng nhập, bạn có thể vào phần <strong>Cài đặt tài khoản</strong> để đổi lại mật khẩu cá nhân theo ý muốn.
-                </div>
-
-                <a href="login.php?username=<?= urlencode($accountUsername) ?>" class="btn-login-now">Đăng nhập ngay →</a>
-            </div>
+        <?php if ($success !== ""): ?>
+            <div class="notice notice-success" role="status"><?= e($success) ?></div>
         <?php else: ?>
-            <p class="form-description">Nhập email tài khoản của bạn để nhận ngay mật khẩu mới ngẫu nhiên an toàn.</p>
+            <p class="form-description">Nhập địa chỉ email đã đăng ký để nhận liên kết đặt lại mật khẩu an toàn qua email.</p>
 
             <?php if ($error !== ""): ?>
                 <div class="notice notice-error" role="alert"><?= e($error) ?></div>
@@ -231,16 +169,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     <label for="email">Email đã đăng ký</label>
                     <input type="email" id="email" name="email" autocomplete="email"
                            maxlength="255" required value="<?= e($email) ?>"
-                           placeholder="ví dụ: lan288005@gmail.com">
+                           placeholder="ví dụ: example@gmail.com">
                 </div>
-                <button type="submit" class="btn-primary">Tạo mật khẩu mới</button>
+                <button type="submit" class="btn-primary">Gửi liên kết đặt lại mật khẩu</button>
             </form>
         <?php endif; ?>
 
         <a class="btn-back" href="login.php"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Quay lại đăng nhập</a>
     </section>
 </main>
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require dirname(__DIR__) . '/includes/footer.php'; ?>
 
 <script>
 function copyPassword() {

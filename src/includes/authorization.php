@@ -7,7 +7,7 @@ function require_roles(PDO $conn, array $allowedRoles): void
         exit;
     }
 
-    $userStmt = $conn->prepare('SELECT role, status FROM users WHERE user_id = ?');
+    $userStmt = $conn->prepare('SELECT vai_tro AS role, trang_thai AS status FROM nguoi_dung WHERE ma_nguoi_dung = ?');
     $userStmt->execute([(int)$_SESSION['user_id']]);
     $user = $userStmt->fetch(PDO::FETCH_ASSOC);
 

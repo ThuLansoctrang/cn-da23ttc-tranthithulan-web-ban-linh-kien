@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/config/database.php';
 ob_start();
 require_once __DIR__ . '/config/database.php';
 ob_end_clean();
@@ -14,21 +15,17 @@ function compareEscape($value): string
 
 function compareProductSelect(PDO $conn): string
 {
-    static $salePriceColumn;
-    if ($salePriceColumn === null) {
-        $column = $conn->query("SHOW COLUMNS FROM products LIKE 'sale_price'")->fetch();
-        $salePriceColumn = $column ? 'p.sale_price' : 'NULL';
-    }
+    $saleSubquery = "(SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1)";
 
-    return "SELECT p.product_id, p.category_id, p.product_name, p.price,
-                   $salePriceColumn AS sale_price, p.quantity,
-                   c.category_name,
-                   (SELECT pi.image_url FROM product_images pi
-                    WHERE pi.product_id = p.product_id
-                    ORDER BY pi.is_primary DESC, pi.image_id ASC LIMIT 1) AS image_url
-            FROM products p
-            INNER JOIN categories c ON c.category_id = p.category_id
-            WHERE p.status = 'active' AND c.status = 'active'";
+    return "SELECT p.ma_san_pham AS product_id, p.ma_danh_muc AS category_id, p.ten_san_pham AS product_name, p.gia_ban AS price,
+                   $saleSubquery AS sale_price, p.so_luong AS quantity,
+                   c.ten_danh_muc AS category_name,
+                   (SELECT pi.duong_dan_anh FROM hinh_anh_san_pham pi
+                    WHERE pi.ma_san_pham = p.ma_san_pham
+                    ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC LIMIT 1) AS image_url
+            FROM san_pham p
+            INNER JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
+            WHERE p.trang_thai = 'active' AND c.trang_thai = 'active'";
 }
 
 function compareLoadProducts(PDO $conn, array $ids): array
@@ -39,7 +36,7 @@ function compareLoadProducts(PDO $conn, array $ids): array
 
     $ids = array_values(array_map('intval', $ids));
     $marks = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $conn->prepare(compareProductSelect($conn) . " AND p.product_id IN ($marks)");
+    $stmt = $conn->prepare(compareProductSelect($conn) . " AND p.ma_san_pham IN ($marks)");
     $stmt->execute($ids);
     $rows = [];
     foreach ($stmt->fetchAll() as $row) {
@@ -47,13 +44,13 @@ function compareLoadProducts(PDO $conn, array $ids): array
         $rows[(int)$row['product_id']] = $row;
     }
 
-    $specTable = $conn->query("SHOW TABLES LIKE 'product_specs'")->fetchColumn();
+    $specTable = $conn->query("SHOW TABLES LIKE 'thong_so_san_pham'")->fetchColumn();
     if ($specTable && $rows) {
         $specStmt = $conn->prepare(
-            "SELECT product_id, spec_name, spec_value
-             FROM product_specs
-             WHERE product_id IN ($marks)
-             ORDER BY sort_order ASC, spec_id ASC"
+            "SELECT ma_san_pham AS product_id, ten_thong_so AS spec_name, gia_tri_thong_so AS spec_value
+             FROM thong_so_san_pham
+             WHERE ma_san_pham IN ($marks)
+             ORDER BY thu_tu_hien_thi ASC, ma_thong_so ASC"
         );
         $specStmt->execute($ids);
         foreach ($specStmt->fetchAll() as $spec) {
@@ -118,15 +115,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['compare_action'])) {
             $sql = compareProductSelect($conn);
             $params = [];
             if ($state['categoryId'] !== null) {
-                $sql .= ' AND p.category_id = ?';
+                $sql .= ' AND p.ma_danh_muc = ?';
                 $params[] = $state['categoryId'];
             }
             if ($keyword !== '') {
-                $sql .= ' AND (p.product_name LIKE ? OR c.category_name LIKE ?)';
+                $sql .= ' AND (p.ten_san_pham LIKE ? OR c.ten_danh_muc LIKE ?)';
                 $params[] = '%' . $keyword . '%';
                 $params[] = '%' . $keyword . '%';
             }
-            $sql .= ' ORDER BY p.product_name ASC LIMIT 30';
+            $sql .= ' ORDER BY p.ten_san_pham ASC LIMIT 30';
             $stmt = $conn->prepare($sql);
             $stmt->execute($params);
             compareRespond(['success' => true, 'items' => $stmt->fetchAll()]);
@@ -421,3 +418,4 @@ window.compareConfig = {
 <script src="assets/js/compare-page.js?v=<?= filemtime(__DIR__ . '/assets/js/compare-page.js') ?>"></script>
 </body>
 </html>
+

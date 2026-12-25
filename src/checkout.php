@@ -1,11 +1,7 @@
-
 <?php
-session_start();
-require_once __DIR__ . "/config/database.php";
+require_once __DIR__ . '/config/database.php';
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
+
 
 function formatPrice($price) {
     return number_format((float)$price, 0, ",", ".") . " đ";
@@ -33,10 +29,10 @@ $successOrderId = isset($_GET["success"])
 // Lấy giỏ hàng đang hoạt động
 function getCheckoutCart(PDO $conn, int $userId) {
     $stmt = $conn->prepare(
-        "SELECT cart_id
-         FROM carts
-         WHERE user_id = ? AND status = 'active'
-         ORDER BY cart_id DESC
+        "SELECT ma_gio_hang AS cart_id
+         FROM gio_hang
+         WHERE ma_nguoi_dung = ? AND trang_thai = 'active'
+         ORDER BY ma_gio_hang DESC
          LIMIT 1"
     );
     $stmt->execute([$userId]);
@@ -48,26 +44,26 @@ function getCheckoutCart(PDO $conn, int $userId) {
 function getCheckoutItems(PDO $conn, int $cartId) {
     $sql = "
         SELECT
-            ci.cart_item_id,
-            ci.product_id,
-            ci.quantity AS cart_quantity,
-            p.product_name,
-            p.price,
-            p.quantity AS stock,
-            p.status AS product_status,
-            c.status AS category_status,
+            ci.ma_chi_tiet_gio_hang AS cart_item_id,
+            ci.ma_san_pham AS product_id,
+            ci.so_luong AS cart_quantity,
+            p.ten_san_pham AS product_name,
+            COALESCE((SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1), p.gia_ban) AS price,
+            p.so_luong AS stock,
+            p.trang_thai AS product_status,
+            c.trang_thai AS category_status,
             (
-                SELECT pi.image_url
-                FROM product_images pi
-                WHERE pi.product_id = p.product_id
-                ORDER BY pi.is_primary DESC, pi.image_id ASC
+                SELECT pi.duong_dan_anh
+                FROM hinh_anh_san_pham pi
+                WHERE pi.ma_san_pham = p.ma_san_pham
+                ORDER BY pi.anh_chinh DESC, pi.ma_hinh_anh ASC
                 LIMIT 1
             ) AS image_url
-        FROM cart_items ci
-        JOIN products p ON p.product_id = ci.product_id
-        JOIN categories c ON c.category_id = p.category_id
-        WHERE ci.cart_id = ?
-        ORDER BY ci.cart_item_id DESC
+        FROM chi_tiet_gio_hang ci
+        JOIN san_pham p ON p.ma_san_pham = ci.ma_san_pham
+        JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
+        WHERE ci.ma_gio_hang = ?
+        ORDER BY ci.ma_chi_tiet_gio_hang DESC
     ";
 
     $stmt = $conn->prepare($sql);
@@ -86,11 +82,11 @@ foreach ($items as $item) {
 }
 
 // Lấy thông tin tài khoản và danh sách địa chỉ đã lưu
-$userStmt = $conn->prepare("SELECT full_name, phone FROM users WHERE user_id = ? LIMIT 1");
+$userStmt = $conn->prepare("SELECT ho_ten AS full_name, so_dien_thoai AS phone FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1");
 $userStmt->execute([$userId]);
 $accountUser = $userStmt->fetch(PDO::FETCH_ASSOC) ?: ['full_name' => '', 'phone' => ''];
 
-$addrStmt = $conn->prepare("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, address_id DESC");
+$addrStmt = $conn->prepare("SELECT ma_dia_chi AS address_id, ma_nguoi_dung AS user_id, ten_nguoi_nhan AS recipient_name, so_dien_thoai AS phone, tinh_thanh AS province, quan_huyen AS district, phuong_xa AS ward, dia_chi_chi_tiet AS address_detail, loai_dia_chi AS address_type, mac_dinh AS is_default, ngay_tao AS created_at FROM dia_chi WHERE ma_nguoi_dung = ? ORDER BY mac_dinh DESC, ma_dia_chi DESC");
 $addrStmt->execute([$userId]);
 $savedAddresses = $addrStmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -113,7 +109,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "edit_
             $error = "Số điện thoại không hợp lệ.";
         } else {
             $updAddr = $conn->prepare(
-                "UPDATE addresses SET recipient_name = ?, phone = ?, province = ?, district = '', ward = ?, address_detail = ?, address_type = ? WHERE address_id = ? AND user_id = ?"
+                "UPDATE dia_chi SET ten_nguoi_nhan = ?, so_dien_thoai = ?, tinh_thanh = ?, quan_huyen = '', phuong_xa = ?, dia_chi_chi_tiet = ?, loai_dia_chi = ? WHERE ma_dia_chi = ? AND ma_nguoi_dung = ?"
             );
             $updAddr->execute([$eName, $ePhone, $eProv, $eWard, $eDetail, $eType, $editAddrId, $userId]);
             $_SESSION["checkout_addr_success"] = "Đã cập nhật lại địa chỉ giao hàng.";
@@ -136,7 +132,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
         $error = "Phiên làm việc không hợp lệ. Vui lòng tải lại trang.";
     } elseif ($addressMode === "saved") {
         $selectedAddrId = (int)($_POST["selected_address_id"] ?? 0);
-        $pickStmt = $conn->prepare("SELECT * FROM addresses WHERE address_id = ? AND user_id = ? LIMIT 1");
+        $pickStmt = $conn->prepare("SELECT ma_dia_chi AS address_id, ma_nguoi_dung AS user_id, ten_nguoi_nhan AS recipient_name, so_dien_thoai AS phone, tinh_thanh AS province, quan_huyen AS district, phuong_xa AS ward, dia_chi_chi_tiet AS address_detail, loai_dia_chi AS address_type, mac_dinh AS is_default, ngay_tao AS created_at FROM dia_chi WHERE ma_dia_chi = ? AND ma_nguoi_dung = ? LIMIT 1");
         $pickStmt->execute([$selectedAddrId, $userId]);
         $picked = $pickStmt->fetch(PDO::FETCH_ASSOC);
         if (!$picked) {
@@ -202,10 +198,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
 
             // Khóa giỏ hàng để tránh xử lý đồng thời
             $cartStmt = $conn->prepare(
-                "SELECT cart_id
-                 FROM carts
-                 WHERE user_id = ? AND status = 'active'
-                 ORDER BY cart_id DESC
+                "SELECT ma_gio_hang AS cart_id
+                 FROM gio_hang
+                 WHERE ma_nguoi_dung = ? AND trang_thai = 'active'
+                 ORDER BY ma_gio_hang DESC
                  LIMIT 1
                  FOR UPDATE"
             );
@@ -221,18 +217,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
             // Đọc lại sản phẩm và khóa các dòng sản phẩm
             $itemStmt = $conn->prepare(
                 "SELECT
-                    ci.product_id,
-                    ci.quantity AS cart_quantity,
-                    p.product_name,
-                    p.price,
-                    p.quantity AS stock,
-                    p.status AS product_status,
-                    c.status AS category_status
-                 FROM cart_items ci
-                 JOIN products p ON p.product_id = ci.product_id
-                 JOIN categories c ON c.category_id = p.category_id
-                 WHERE ci.cart_id = ?
-                 ORDER BY ci.product_id
+                    ci.ma_san_pham AS product_id,
+                    ci.so_luong AS cart_quantity,
+                    p.ten_san_pham AS product_name,
+                    COALESCE((SELECT ct.gia_khuyen_mai FROM chi_tiet_khuyen_mai ct INNER JOIN chuong_trinh_khuyen_mai ctkm ON ctkm.ma_chuong_trinh = ct.ma_chuong_trinh WHERE ct.ma_san_pham = p.ma_san_pham AND ctkm.trang_thai = 'active' AND ctkm.ngay_bat_dau <= NOW() AND ctkm.ngay_ket_thuc >= NOW() ORDER BY ct.gia_khuyen_mai ASC LIMIT 1), p.gia_ban) AS price,
+                    p.so_luong AS stock,
+                    p.trang_thai AS product_status,
+                    c.trang_thai AS category_status
+                 FROM chi_tiet_gio_hang ci
+                 JOIN san_pham p ON p.ma_san_pham = ci.ma_san_pham
+                 JOIN danh_muc c ON c.ma_danh_muc = p.ma_danh_muc
+                 WHERE ci.ma_gio_hang = ?
+                 ORDER BY ci.ma_san_pham
                  FOR UPDATE"
             );
             $itemStmt->execute([$cartId]);
@@ -264,9 +260,27 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
                     (float)$item["price"] * (int)$item["cart_quantity"];
             }
 
-            $paymentMethod = in_array($_POST['payment_method'] ?? '', ['cod', 'bank_qr'], true)
-                ? $_POST['payment_method']
-                : 'cod';
+            $rawPaymentMethod = $_POST['payment_method'] ?? '';
+            if (!in_array($rawPaymentMethod, ['cod', 'bank_qr'], true)) {
+                throw new RuntimeException('Vui lòng chọn phương thức thanh toán hợp lệ.');
+            }
+            $paymentMethod = $rawPaymentMethod;
+
+            // Nếu đang có phiên thanh toán QR chưa hết hạn cho cùng giỏ hàng, quay lại phiên cũ thay vì tạo đơn trùng
+            $activeQrToken = $_SESSION['active_qr_token'] ?? '';
+            if ($paymentMethod === 'bank_qr'
+                && $activeQrToken !== ''
+                && !empty($_SESSION['pending_qr_payment'][$activeQrToken])) {
+                $existingQr = $_SESSION['pending_qr_payment'][$activeQrToken];
+                if (($existingQr['user_id'] ?? 0) === $userId
+                    && ($existingQr['cart_id'] ?? 0) === $cartId
+                    && empty($existingQr['used'])
+                    && ($existingQr['expires_at'] ?? 0) > time()) {
+                    $conn->rollBack();
+                    header("Location: payment-qr.php?token=" . urlencode($activeQrToken));
+                    exit;
+                }
+            }
 
             $isSameCity = mb_stripos($shippingAddress, 'Hồ Chí Minh') !== false
                 || mb_stripos($shippingAddress, 'TP.HCM') !== false;
@@ -300,16 +314,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
                     'expires_at' => time() + 300,
                     'used' => false,
                 ];
+                $_SESSION['active_qr_token'] = $qrToken;
                 header("Location: payment-qr.php?token=" . urlencode($qrToken));
                 exit;
             }
 
             // Tạo đơn hàng COD
             $orderStmt = $conn->prepare(
-                "INSERT INTO orders
-                    (user_id, order_date, total_amount, status,
-                     shipping_name, shipping_phone, shipping_address, note,
-                     estimated_delivery_start, estimated_delivery_end)
+                "INSERT INTO don_hang
+                    (ma_nguoi_dung, ngay_dat_hang, tong_tien, trang_thai,
+                     ten_nguoi_nhan, so_dien_thoai_nhan, dia_chi_giao_hang, ghi_chu,
+                     ngay_giao_du_kien_tu, ngay_giao_du_kien_den)
                  VALUES
                     (?, NOW(), ?, 'pending', ?, ?, ?, ?, ?, ?)"
             );
@@ -327,24 +342,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
 
             $orderId = (int)$conn->lastInsertId();
             $payStmt = $conn->prepare(
-                "INSERT INTO payments (order_id, payment_method, amount, payment_status, payment_code)
+                "INSERT INTO thanh_toan (ma_don_hang, phuong_thuc_thanh_toan, so_tien, trang_thai_thanh_toan, ma_thanh_toan_qr)
                  VALUES (?, 'cod', ?, 'pending', ?)"
             );
             $payStmt->execute([$orderId, $orderTotal, 'CSORD' . $orderId]);
 
             // Lưu chi tiết đơn hàng và trừ tồn kho
             $detailStmt = $conn->prepare(
-                "INSERT INTO order_details
-                    (order_id, product_id, quantity, price)
+                "INSERT INTO chi_tiet_don_hang
+                    (ma_don_hang, ma_san_pham, so_luong, don_gia)
                  VALUES (?, ?, ?, ?)"
             );
 
             $stockStmt = $conn->prepare(
-                "UPDATE products
-                 SET quantity = quantity - ?
-                 WHERE product_id = ?
-                   AND quantity >= ?
-                   AND status='active'"
+                "UPDATE san_pham
+                 SET so_luong = so_luong - ?
+                 WHERE ma_san_pham = ?
+                   AND so_luong >= ?
+                   AND trang_thai='active'"
             );
 
             foreach ($orderItems as $item) {
@@ -374,9 +389,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
 
             // Đánh dấu giỏ hàng đã được đặt
             $cartUpdate = $conn->prepare(
-                "UPDATE carts
-                 SET status = 'ordered', updated_at = NOW()
-                 WHERE cart_id = ? AND user_id = ? AND status = 'active'"
+                "UPDATE gio_hang
+                 SET trang_thai = 'ordered', ngay_cap_nhat = NOW()
+                 WHERE ma_gio_hang = ? AND ma_nguoi_dung = ? AND trang_thai = 'active'"
             );
             $cartUpdate->execute([$cartId, $userId]);
 
@@ -390,20 +405,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
             if (in_array($addressMode, ['account', 'new_address'], true)
                 && !empty($accProvince) && !empty($accWard) && !empty($accDetail)) {
                 $dupStmt = $conn->prepare(
-                    "SELECT address_id FROM addresses
-                     WHERE user_id = ? AND recipient_name = ? AND phone = ? AND province = ? AND ward = ? AND address_detail = ?
+                    "SELECT ma_dia_chi FROM dia_chi
+                     WHERE ma_nguoi_dung = ? AND ten_nguoi_nhan = ? AND so_dien_thoai = ? AND tinh_thanh = ? AND phuong_xa = ? AND dia_chi_chi_tiet = ?
                      LIMIT 1"
                 );
                 $dupStmt->execute([$userId, $shippingName, $shippingPhone, $accProvince, $accWard, $accDetail]);
                 if (!$dupStmt->fetch()) {
-                    $cntStmt = $conn->prepare("SELECT COUNT(*) FROM addresses WHERE user_id = ?");
+                    $cntStmt = $conn->prepare("SELECT COUNT(*) FROM dia_chi WHERE ma_nguoi_dung = ?");
                     $cntStmt->execute([$userId]);
                     $addrCount = (int)$cntStmt->fetchColumn();
                     if ($addrCount < 3) {
                         $isDef = $addrCount === 0 ? 1 : 0;
                         $addrType = $accAddrType ?? 'home';
                         $insAddr = $conn->prepare(
-                            "INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, address_detail, address_type, is_default)
+                            "INSERT INTO dia_chi (ma_nguoi_dung, ten_nguoi_nhan, so_dien_thoai, tinh_thanh, quan_huyen, phuong_xa, dia_chi_chi_tiet, loai_dia_chi, mac_dinh)
                              VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)"
                         );
                         $insAddr->execute([$userId, $shippingName, $shippingPhone, $accProvince, $accWard, $accDetail, $addrType, $isDef]);
@@ -412,6 +427,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") !== "edit_
                     }
                 }
             }
+
+            require_once __DIR__ . '/includes/notification.php';
+            notify_order_placed($conn, (int)$userId, $orderId);
 
             $conn->commit();
 
@@ -456,10 +474,10 @@ $successOrder = null;
 
 if ($successOrderId > 0) {
     $orderStmt = $conn->prepare(
-        "SELECT order_id, order_date, total_amount, status,
-                shipping_name, shipping_phone, shipping_address
-         FROM orders
-         WHERE order_id = ? AND user_id = ?
+        "SELECT ma_don_hang AS order_id, ngay_dat_hang AS order_date, tong_tien AS total_amount, trang_thai AS status,
+                ten_nguoi_nhan AS shipping_name, so_dien_thoai_nhan AS shipping_phone, dia_chi_giao_hang AS shipping_address
+         FROM don_hang
+         WHERE ma_don_hang = ? AND ma_nguoi_dung = ?
          LIMIT 1"
     );
     $orderStmt->execute([$successOrderId, $userId]);
@@ -472,15 +490,19 @@ if ($successOrderId > 0 && !$successOrder) {
 
 if ($successOrder) {
     $detailStmt = $conn->prepare(
-        "SELECT od.quantity, od.price, p.product_name
-         FROM order_details od
-         JOIN products p ON p.product_id = od.product_id
-         WHERE od.order_id = ?
-         ORDER BY od.order_detail_id"
+        "SELECT od.so_luong AS quantity, od.don_gia AS price, p.ten_san_pham AS product_name
+         FROM chi_tiet_don_hang od
+         JOIN san_pham p ON p.ma_san_pham = od.ma_san_pham
+         WHERE od.ma_don_hang = ?
+         ORDER BY od.ma_chi_tiet_don_hang"
     );
     $detailStmt->execute([$successOrderId]);
     $successItems = $detailStmt->fetchAll();
 }
+?>
+<?php
+if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); } }
+if (!function_exists('formatPrice')) { function formatPrice($p) { return number_format((float)$p, 0, ',', '.') . ' đ'; } }
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -660,7 +682,12 @@ if ($successOrder) {
             color: #1d4ed8;
         }
 
-        .checkout-button {
+        .checkout-button,
+        .checkout-button:visited,
+        html.dark-mode .checkout-button,
+        html.dark-mode .checkout-button:visited,
+        body.dark-mode .checkout-button,
+        body.dark-mode .checkout-button:visited {
             display: block;
             width: 100%;
             margin-top: 22px;
@@ -668,17 +695,40 @@ if ($successOrder) {
             border: none;
             border-radius: 10px;
             background: #2563eb;
-            color: white;
+            color: #FFFFFF !important;
+            opacity: 1 !important;
+            filter: none;
+            text-shadow: none;
             font-size: 16px;
-            font-weight: 700;
+            font-weight: 700 !important;
             cursor: pointer;
             text-align: center;
             text-decoration: none;
             box-sizing: border-box;
         }
 
-        .checkout-button:hover {
+        .checkout-button:hover,
+        .checkout-button:focus,
+        .checkout-button:focus-visible,
+        html.dark-mode .checkout-button:hover,
+        html.dark-mode .checkout-button:focus,
+        body.dark-mode .checkout-button:hover,
+        body.dark-mode .checkout-button:focus {
             background: #1d4ed8;
+            color: #FFFFFF;
+            opacity: 1;
+            filter: none;
+            text-shadow: none;
+        }
+
+        .checkout-button:disabled,
+        .checkout-button[aria-disabled="true"],
+        html.dark-mode .checkout-button:disabled,
+        body.dark-mode .checkout-button:disabled {
+            color: #FFFFFF;
+            opacity: 1;
+            filter: none;
+            text-shadow: none;
         }
 
         .checkout-back {
@@ -848,22 +898,22 @@ require_once __DIR__ . '/includes/navbar.php';
             </div>
 
             <?php if ($rawStatus === 'cancelled'): ?>
-                <div style="padding:14px 16px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;margin-bottom:18px;font-weight:600;">
+                <div class="est-cancelled-box">
                     Đơn hàng đã bị hủy.
                 </div>
             <?php else: ?>
-                <div style="padding:16px 18px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:18px;">
-                    <div style="display:flex;align-items:center;gap:10px;color:#1d4ed8;font-weight:700;font-size:15px;margin-bottom:6px;">
+                <div class="est-delivery-box">
+                    <div class="est-delivery-title">
                         <span>&#128666;</span>
                         <span>Dự kiến giao hàng</span>
                     </div>
                     <?php if ($rawStatus === 'completed'): ?>
-                        <p style="margin:0;font-weight:700;color:#15803d;">Đơn hàng đã được giao thành công</p>
+                        <p class="est-delivery-done">Đơn hàng đã được giao thành công</p>
                     <?php else: ?>
-                        <p style="margin:0 0 4px;font-weight:700;color:#0f172a;">
+                        <p class="est-delivery-date">
                             Dự kiến nhận hàng: <?= e($estStartFmt) ?> &ndash; <?= e($estEndFmt) ?>
                         </p>
-                        <p style="margin:0;font-size:12.5px;color:#64748b;">
+                        <p class="est-delivery-note">
                             Thời gian giao hàng dự kiến, có thể thay đổi tùy tình hình vận chuyển.
                         </p>
                     <?php endif; ?>
@@ -1471,3 +1521,5 @@ require_once __DIR__ . '/includes/navbar.php';
 
 </body>
 </html>
+
+
