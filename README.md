@@ -19,7 +19,6 @@ Hệ thống phân quyền theo 3 vai trò:
 ## Cấu trúc thư mục
 - `src/`: Mã nguồn website PHP (giao diện khách hàng, `app/` Views/Controllers/Models, khu vực `admin/`, `manager/`, `auth/`, `api/`, `config/`, `includes/`, `assets/`, `uploads/`).
 - `setup/`: Tập tin cơ sở dữ liệu SQL (`chuyennganh.sql`) phục vụ cài đặt và triển khai hệ thống.
-- `progress-report/`: Lưu trữ các báo cáo tiến độ hàng tuần.
 - `thesis/`: Lưu trữ tài liệu văn bản của đồ án:
   - `doc/`: Tài liệu dạng `.DOCX` (`BAO_CAO_TOT_NGHIEP_CS_COMPUTER_STORE_FINAL_REVISED.docx`)
   - `pdf/`: Tài liệu dạng `.PDF` (`BAO_CAO_TOT_NGHIEP_CS_COMPUTER_STORE_FINAL_REVISED.pdf`)
