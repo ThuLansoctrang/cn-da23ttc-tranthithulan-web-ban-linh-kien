@@ -8,6 +8,21 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
     <link href="<?= app_url('assets/css/admin.css') ?>" rel="stylesheet">
     <link href="<?= app_url('assets/css/sidebar-glass.css') ?>" rel="stylesheet">
+    <style>
+        .order-detail-grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+        .shipping-readonly { padding: 18px 20px; display: grid; gap: 12px; font-size: 14px; }
+        .shipping-info-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+        .shipping-info-label { font-size: 12.5px; color: #64748b; font-weight: 500; }
+        .shipping-info-value { font-size: 14px; color: #0f172a; font-weight: 600; word-break: break-word; }
+        .tracking-code-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .tracking-code-value { font-size: 14px; color: #1d4ed8; font-weight: 700; letter-spacing: 0.02em; word-break: break-all; }
+        .btn-copy-tracking { white-space: nowrap; flex-shrink: 0; }
+        .tracking-copy-feedback { padding: 8px 12px; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; font-size: 13px; font-weight: 600; }
+        .shipping-missing-notice { padding: 10px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 13px; line-height: 1.5; }
+        @media (max-width: 900px) {
+            .order-detail-grid { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
 <body class="admin-body">
 <?php $pageHeading = ($_SESSION['role'] ?? '') === 'manager' ? 'Quản lý đơn hàng' : 'Đơn hàng'; include dirname(__DIR__, 3) . '/admin/includes/sidebar.php'; ?>
@@ -25,7 +40,7 @@
     <a href="?action=list" class="btn btn-outline"><i class="fa-solid fa-arrow-left"></i> Danh sách</a>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;">
+<div class="order-detail-grid">
 
     <div>
         <div class="admin-card" style="margin-bottom:20px;">
@@ -78,11 +93,26 @@
                         <?= e($statusLabels[$viewOrder['status']] ?? $viewOrder['status']) ?>
                     </span>
                 </p>
+                <?php if (($viewOrder['status'] ?? '') === 'cancelled' && !empty($viewOrder['cancel_reason'])): ?>
+                <p style="margin-top:8px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;">
+                    <strong>Lý do hủy:</strong> <?= e($viewOrder['cancel_reason']) ?>
+                    <?php if (!empty($viewOrder['cancelled_at'])): ?>
+                    <br><small style="color:#7f1d1d;">Thời gian hủy: <?= date('d/m/Y H:i', strtotime($viewOrder['cancelled_at'])) ?></small>
+                    <?php endif; ?>
+                </p>
+                <?php endif; ?>
             </div>
         </div>
 
         <div class="admin-card" style="margin-bottom:16px;">
             <div class="admin-card-header">Thông tin vận chuyển</div>
+            <?php
+            $orderStatus = (string)($viewOrder['status'] ?? '');
+            $isConfirmedOrLater = in_array($orderStatus, ['confirmed', 'shipping', 'completed', 'cancelled'], true);
+            $shippingProvider = trim((string)($viewOrder['shipping_provider'] ?? ''));
+            $trackingCode = trim((string)($viewOrder['tracking_code'] ?? ''));
+            ?>
+            <?php if (!$isConfirmedOrLater): ?>
             <form method="POST" action="orders.php?view=<?= (int)$viewOrder['order_id'] ?>" style="padding:18px 20px;display:grid;gap:12px;">
                 <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="order_id" value="<?= (int)$viewOrder['order_id'] ?>">
@@ -92,19 +122,50 @@
                     <select name="shipping_provider" class="form-control" required style="width:100%;height:40px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;">
                         <option value="">-- Chọn đơn vị --</option>
                         <?php foreach (['Giao Hàng Nhanh (GHN)', 'Giao Hàng Tiết Kiệm (GHTK)', 'Viettel Post', 'J&T Express', 'SPX Express', 'Khác'] as $prov): ?>
-                            <option value="<?= e($prov) ?>" <?= ($viewOrder['shipping_provider'] ?? '') === $prov ? 'selected' : '' ?>><?= e($prov) ?></option>
+                            <option value="<?= e($prov) ?>" <?= $shippingProvider === $prov ? 'selected' : '' ?>><?= e($prov) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="form-group" style="margin:0;">
                     <label style="display:block;font-weight:600;margin-bottom:5px;">Mã vận đơn *</label>
                     <input type="text" name="tracking_code" required maxlength="100"
-                           value="<?= e($viewOrder['tracking_code'] ?? '') ?>"
+                           value="<?= e($trackingCode) ?>"
                            placeholder="Ví dụ: GHN88419204"
                            style="width:100%;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;">
                 </div>
                 <button type="submit" class="btn btn-primary">Lưu thông tin vận chuyển</button>
             </form>
+            <?php else: ?>
+            <div class="shipping-readonly">
+                <div class="shipping-info-row">
+                    <span class="shipping-info-label">Đơn vị vận chuyển</span>
+                    <span class="shipping-info-value"><?= $shippingProvider !== '' ? e($shippingProvider) : 'Chưa cập nhật' ?></span>
+                </div>
+                <div class="shipping-info-row">
+                    <span class="shipping-info-label">Mã vận đơn</span>
+                    <?php if ($trackingCode !== ''): ?>
+                    <div class="tracking-code-line">
+                        <span class="tracking-code-value" id="tracking-code-text"><?= e($trackingCode) ?></span>
+                        <button type="button" class="btn btn-outline btn-sm btn-copy-tracking" id="btn-copy-tracking" data-copy-tracking="<?= e($trackingCode) ?>">
+                            <i class="fa-regular fa-copy"></i> Sao chép
+                        </button>
+                    </div>
+                    <?php else: ?>
+                    <span class="shipping-info-value text-muted">Chưa cập nhật</span>
+                    <?php endif; ?>
+                </div>
+                <?php if ($trackingCode !== ''): ?>
+                <div id="tracking-copy-feedback" class="tracking-copy-feedback" role="status" aria-live="polite" hidden>
+                    Đã sao chép mã vận đơn
+                </div>
+                <?php endif; ?>
+                <?php if ($shippingProvider === '' || $trackingCode === ''): ?>
+                <div class="shipping-missing-notice">
+                    Đơn hàng đã ở trạng thái <strong><?= e($statusLabels[$orderStatus] ?? $orderStatus) ?></strong> nhưng chưa có đầy đủ thông tin vận chuyển trong hệ thống.
+                </div>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <!-- Cập nhật trạng thái -->
@@ -201,5 +262,56 @@
 <?php endif; ?>
 
 </div>
+<script>
+(function () {
+    var copyBtn = document.getElementById('btn-copy-tracking');
+    var feedback = document.getElementById('tracking-copy-feedback');
+    if (!copyBtn) return;
+
+    var feedbackTimer = null;
+    function showCopiedState() {
+        copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Đã sao chép';
+        if (feedback) {
+            feedback.textContent = 'Đã sao chép mã vận đơn';
+            feedback.hidden = false;
+        }
+        if (feedbackTimer) window.clearTimeout(feedbackTimer);
+        feedbackTimer = window.setTimeout(function () {
+            copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Sao chép';
+            if (feedback) feedback.hidden = true;
+        }, 2500);
+    }
+
+    function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (err) {
+            ok = false;
+        }
+        document.body.removeChild(ta);
+        if (ok) showCopiedState();
+    }
+
+    copyBtn.addEventListener('click', function () {
+        var code = copyBtn.getAttribute('data-copy-tracking') || '';
+        if (!code) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(code).then(showCopiedState).catch(function () {
+                fallbackCopy(code);
+            });
+        } else {
+            fallbackCopy(code);
+        }
+    });
+})();
+</script>
 </body>
 </html>

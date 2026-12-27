@@ -166,10 +166,7 @@ $pageTitle = 'Thanh toán QR - Computer Store';
                     <?php endif; ?>
                     <div class="qr-row">
                         <span>Số tiền</span>
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <strong style="color:#2563eb;"><?= fmtQrPrice($amount) ?></strong>
-                            <button type="button" class="qr-copy" data-copy="<?= (int)round($amount) ?>">Sao chép</button>
-                        </div>
+                        <strong style="color:#2563eb;"><?= fmtQrPrice($amount) ?></strong>
                     </div>
                     <div class="qr-row">
                         <span>Nội dung chuyển khoản</span>
